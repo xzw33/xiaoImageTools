@@ -24,5 +24,5 @@ pub fn run() {
             commands::export_roster_image,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running xiaoTools");
+        .expect("error while running xiaoImageTools");
 }

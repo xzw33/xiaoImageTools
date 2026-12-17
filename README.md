@@ -1,4 +1,4 @@
-# xiaoTools
+# xiaoImageTools
 
 截图与多图合成桌面工具（Tauri 2 + Rust + Vue 3 + TypeScript + Pinia）。
 
@@ -106,7 +106,7 @@ TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/xiaoImageTools_updater.key" \
 TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" npm run tauri build
 ```
 
-产物位于 `target/release/bundle/nsis/`：`xiaoTools_<version>_x64-setup.exe` 与同名 `.sig`。
+产物位于 `target/release/bundle/nsis/`：`xiaoImageTools_<version>_x64-setup.exe` 与同名 `.sig`。
 
 ## 开发
 

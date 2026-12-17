@@ -284,7 +284,7 @@ export async function pickOutputPath(): Promise<void> {
     const ext = format === 'jpeg' ? 'jpg' : format
     const path = await save({
       title: '选择导出位置',
-      defaultPath: `xiaotools-export.${ext}`,
+      defaultPath: `xiaoImageTools-export.${ext}`,
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     })
     if (path) store.config.output.path = path

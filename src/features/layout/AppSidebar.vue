@@ -23,7 +23,7 @@ const updater = useUpdateStore()
         </svg>
       </div>
       <div class="brand-text">
-        <strong>xiaoTools</strong>
+        <strong>xiaoImageTools</strong>
         <span>截图 · 合成工作台</span>
       </div>
     </div>
@@ -63,7 +63,7 @@ const updater = useUpdateStore()
         </div>
         <span class="shortcut-status">{{ capture.shortcutActive ? '全局快捷键已启用' : '可通过按钮触发截图' }}</span>
       </div>
-      <div class="sidebar-version">xiaoTools v{{ updater.currentVersion || '0.2.0' }}</div>
+      <div class="sidebar-version">xiaoImageTools v{{ updater.currentVersion || '0.2.0' }}</div>
     </div>
   </aside>
 </template>
