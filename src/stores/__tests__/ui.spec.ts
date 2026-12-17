@@ -42,6 +42,23 @@ describe('ui store theme sync', () => {
     expect(invokeMock).toHaveBeenLastCalledWith('sync_window_chrome', { theme: 'dark' })
   })
 
+  it('persists and syncs close-to-tray preference', () => {
+    const ui = useUiStore()
+    expect(ui.closeToTray).toBe(true)
+
+    ui.syncCloseBehavior()
+    expect(invokeMock).toHaveBeenLastCalledWith('set_close_behavior', { closeToTray: true })
+
+    ui.setCloseToTray(false)
+    expect(ui.closeToTray).toBe(false)
+    expect(localStorage.setItem).toHaveBeenCalledWith('xiaotools.closeToTray', 'false')
+    expect(invokeMock).toHaveBeenLastCalledWith('set_close_behavior', { closeToTray: false })
+
+    ui.setCloseToTray(true)
+    expect(ui.closeToTray).toBe(true)
+    expect(invokeMock).toHaveBeenLastCalledWith('set_close_behavior', { closeToTray: true })
+  })
+
   it('starts in role studio and routes between views', () => {
     const ui = useUiStore()
     expect(ui.activeView).toBe('roster')

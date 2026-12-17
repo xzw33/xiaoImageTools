@@ -1,7 +1,7 @@
 mod commands;
 mod state;
 
-use state::{CaptureOverlayState, JobRegistry};
+use state::{CaptureOverlayState, CloseBehaviorState, JobRegistry};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -55,6 +55,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(JobRegistry::default())
         .manage(CaptureOverlayState::default())
+        .manage(CloseBehaviorState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -67,8 +68,16 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+                    let close_to_tray = window
+                        .app_handle()
+                        .state::<CloseBehaviorState>()
+                        .close_to_tray();
+                    if close_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    } else {
+                        window.app_handle().exit(0);
+                    }
                 }
             }
         })
@@ -81,6 +90,7 @@ pub fn run() {
             commands::show_capture_overlay,
             commands::crop_capture_selection,
             commands::close_capture_overlay,
+            commands::set_close_behavior,
             commands::sync_window_chrome,
             commands::load_roster,
             commands::save_roster,

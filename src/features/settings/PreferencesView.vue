@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { useUiStore } from '@/stores/ui'
 import type { ThemePreference } from '@/lib/types'
 
 const ui = useUiStore()
+const closeToTray = computed({
+  get: () => ui.closeToTray,
+  set: (enabled: boolean) => ui.setCloseToTray(enabled),
+})
 
 const themes: { value: ThemePreference; title: string; description: string }[] = [
   { value: 'dark', title: '深色模式', description: '低亮度界面，适合长时间处理图片' },
@@ -43,6 +49,24 @@ const themes: { value: ThemePreference; title: string; description: string }[] =
           </div>
           <span v-if="ui.theme === t.value" class="theme-check"><AppIcon name="check" :size="13" /></span>
         </button>
+      </div>
+    </section>
+
+    <section class="page-section">
+      <div class="page-section-head">
+        <div>
+          <h3>窗口与托盘</h3>
+          <p>选择点击主窗口关闭按钮后的行为。</p>
+        </div>
+      </div>
+      <div class="pref-list">
+        <div class="pref-row">
+          <div>
+            <strong>关闭时最小化到托盘</strong>
+            <span>开启：关闭按钮仅隐藏主窗口，应用继续常驻系统托盘；关闭：直接退出应用。</span>
+          </div>
+          <ToggleSwitch v-model="closeToTray" />
+        </div>
       </div>
     </section>
 

@@ -8,7 +8,7 @@ use xiaotools_core::contract::{
 };
 use xiaotools_core::error::CompositeError;
 
-use crate::state::{CaptureOverlayState, JobRegistry};
+use crate::state::{CaptureOverlayState, CloseBehaviorState, JobRegistry};
 
 /// 多图合成（预览与导出共用）。所有 CPU/IO 密集工作都在阻塞线程池中执行。
 #[tauri::command]
@@ -206,6 +206,16 @@ pub async fn generate_roster(
     tauri::async_runtime::spawn_blocking(move || xiaotools_core::roster::generate(&input))
         .await
         .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+/// 同步关闭主窗口的行为偏好：true 隐藏至托盘，false 直接退出。
+#[tauri::command]
+pub fn set_close_behavior(
+    close_to_tray: bool,
+    state: State<'_, CloseBehaviorState>,
+) -> Result<(), CompositeError> {
+    state.set(close_to_tray);
+    Ok(())
 }
 
 /// 同步原生窗口外观：深浅主题；深色使用与页面一致的标题栏配色，浅色保持系统默认外观。

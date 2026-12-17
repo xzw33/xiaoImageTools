@@ -114,7 +114,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - 更新端点：`https://github.com/xzw33/xiaoImageTools/releases/latest/download/latest.json`。
 - 签名私钥 `%USERPROFILE%\.tauri\xiaoImageTools_updater.key` 绝不入库、绝不写入文档；GitHub Actions 中已配置为 Secret `TAURI_SIGNING_PRIVATE_KEY`。
 - 修改窗口/更新/发布相关配置后，确认 `src-tauri/tauri.conf.json`、`capabilities/default.json`、`release.yml` 三者一致。
-- 系统托盘在 `src-tauri/src/lib.rs` 的 `setup_tray` 中创建（`tauri` 启用 `tray-icon` feature）：关闭主窗口仅隐藏，左键托盘或“显示主窗口”菜单恢复，菜单“退出”调用 `app.exit(0)`。
+- 系统托盘在 `src-tauri/src/lib.rs` 的 `setup_tray` 中创建（`tauri` 启用 `tray-icon` feature）：关闭主窗口行为由 `CloseBehaviorState` 控制（默认隐藏到托盘，`commands::set_close_behavior` 由前端偏好 `xiaotools.closeToTray` 同步；直接退出模式调用 `app.exit(0)`）；左键托盘或“显示主窗口”菜单恢复，菜单“退出”始终调用 `app.exit(0)`。
 
 ## 9. 文档
 

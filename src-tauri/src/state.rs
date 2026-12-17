@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tokio_util::sync::CancellationToken;
@@ -75,6 +76,25 @@ impl CaptureOverlayState {
     }
 }
 
+/// 关闭主窗口时的行为：true 隐藏至托盘，false 直接退出应用。
+pub struct CloseBehaviorState(AtomicBool);
+
+impl Default for CloseBehaviorState {
+    fn default() -> Self {
+        Self(AtomicBool::new(true))
+    }
+}
+
+impl CloseBehaviorState {
+    pub fn set(&self, close_to_tray: bool) {
+        self.0.store(close_to_tray, Ordering::Relaxed);
+    }
+
+    pub fn close_to_tray(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +113,16 @@ mod tests {
         assert_eq!(registry.active_count(), 0);
         // 已结束任务再取消不报错
         registry.cancel("job-1");
+    }
+
+    #[test]
+    fn close_behavior_defaults_to_tray_and_updates() {
+        let state = CloseBehaviorState::default();
+        assert!(state.close_to_tray());
+        state.set(false);
+        assert!(!state.close_to_tray());
+        state.set(true);
+        assert!(state.close_to_tray());
     }
 
     #[test]
