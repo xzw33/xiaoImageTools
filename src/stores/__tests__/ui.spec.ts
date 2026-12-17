@@ -41,4 +41,18 @@ describe('ui store theme sync', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(invokeMock).toHaveBeenLastCalledWith('sync_window_chrome', { theme: 'dark' })
   })
+
+  it('routes composition entrance to role studio compose tab', () => {
+    const ui = useUiStore()
+    expect(ui.activeView).toBe('roster')
+    expect(ui.rosterTab).toBe('studio')
+
+    ui.goTo('history')
+    ui.goToCompose()
+    expect(ui.activeView).toBe('roster')
+    expect(ui.rosterTab).toBe('compose')
+
+    ui.setRosterTab('studio')
+    expect(ui.rosterTab).toBe('studio')
+  })
 })

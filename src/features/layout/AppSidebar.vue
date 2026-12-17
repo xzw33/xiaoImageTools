@@ -2,13 +2,11 @@
 import AppIcon from '@/components/AppIcon.vue'
 import { NAV_GROUPS } from '@/nav'
 import { useCaptureStore } from '@/stores/capture'
-import { useCompositeStore } from '@/stores/composite'
 import { useRosterStore } from '@/stores/roster'
 import { useUiStore } from '@/stores/ui'
 import { useUpdateStore } from '@/stores/update'
 
 const ui = useUiStore()
-const store = useCompositeStore()
 const capture = useCaptureStore()
 const roster = useRosterStore()
 const updater = useUpdateStore()
@@ -24,7 +22,7 @@ const updater = useUpdateStore()
       </div>
       <div class="brand-text">
         <strong>xiaoImageTools</strong>
-        <span>截图 · 合成工作台</span>
+        <span>截图 · 拼图合成</span>
       </div>
     </div>
 
@@ -41,10 +39,7 @@ const updater = useUpdateStore()
         >
           <span class="nav-icon"><AppIcon :name="item.icon" :size="17" /></span>
           <span class="nav-label">{{ item.label }}</span>
-          <span v-if="item.id === 'compose' && store.config.inputs.length > 0" class="nav-count">
-            {{ store.config.inputs.length }}
-          </span>
-          <span v-else-if="item.id === 'roster' && roster.roles.length > 0" class="nav-count">
+          <span v-if="item.id === 'roster' && roster.roles.length > 0" class="nav-count">
             {{ roster.roles.length }}
           </span>
         </button>

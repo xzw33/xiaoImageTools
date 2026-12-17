@@ -1,9 +1,7 @@
 import type { Component } from 'vue'
 import type { IconName } from '@/lib/icons'
 import type { ViewId } from '@/stores/ui'
-import ComposeActions from '@/features/composite/components/ComposeActions.vue'
-import ComposePanel from '@/features/composite/components/ComposePanel.vue'
-import WorkspaceView from '@/features/composite/WorkspaceView.vue'
+import RoleStudioActions from '@/features/roster/RoleStudioActions.vue'
 import CapturePanel from '@/features/capture/CapturePanel.vue'
 import CaptureView from '@/features/capture/CaptureView.vue'
 import HistoryPanel from '@/features/history/HistoryPanel.vue'
@@ -33,25 +31,15 @@ export interface NavItem {
  */
 export const NAV_ITEMS: NavItem[] = [
   {
-    id: 'compose',
-    label: '合成工作台',
-    description: '网格排布多张图片，叠加背景与水印，实时预览',
-    icon: 'layers',
-    group: '创作',
-    main: WorkspaceView,
-    panel: ComposePanel,
-    panelTitle: '合成设置',
-    actions: ComposeActions,
-  },
-  {
     id: 'roster',
     label: '角色拼图',
-    description: '中英文角色库、照片上传与 1200×1200 拼图',
+    description: '角色库、英文生成、多图合成与 1200×1200 拼图',
     icon: 'users',
     group: '创作',
     main: RoleStudioView,
     panel: RoleStudioPanel,
     panelTitle: '角色拼图设置',
+    actions: RoleStudioActions,
   },
   {
     id: 'capture',

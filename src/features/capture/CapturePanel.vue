@@ -14,7 +14,7 @@ const capture = useCaptureStore()
       <div class="field switch-row">
         <div>
           <div class="field-label">截图后自动加入队列</div>
-          <p class="field-hint">开启后截图完成会直接切换到工作台并触发预览。</p>
+          <p class="field-hint">开启后截图完成会直接切换到角色拼图的“图片合成”标签并触发预览。</p>
         </div>
         <ToggleSwitch v-model="capture.autoAddToComposite" />
       </div>

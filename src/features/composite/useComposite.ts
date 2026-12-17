@@ -52,7 +52,7 @@ export function setupFileDrop() {
         const store = useCompositeStore()
         const ui = useUiStore()
         store.addInputs(paths)
-        ui.activeView = 'compose'
+        ui.goToCompose()
         ui.notify(`已添加 ${paths.length} 张图片`, 'success')
       })
       .catch(() => {})

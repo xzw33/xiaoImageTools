@@ -2,9 +2,12 @@
 import { computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import SectionCard from '@/components/SectionCard.vue'
+import ComposePanel from '@/features/composite/components/ComposePanel.vue'
 import { useRosterStore } from '@/stores/roster'
+import { useUiStore } from '@/stores/ui'
 
 const store = useRosterStore()
+const ui = useUiStore()
 
 const withPhoto = computed(() => store.roles.filter((r) => !!r.photo).length)
 const complete = computed(() => store.roles.filter((r) => r.chinese.trim() && r.english.trim()).length)
@@ -18,7 +21,7 @@ const saveLabel = computed(() => {
 </script>
 
 <template>
-  <div class="panel-sections">
+  <div v-if="ui.rosterTab === 'studio'" class="panel-sections">
     <SectionCard title="前后缀设置" subtitle="生成文本 = 前缀 + 英文名 + 后缀" icon="sliders">
       <div class="field">
         <div class="field-head"><label class="field-label">前缀</label></div>
@@ -85,4 +88,5 @@ const saveLabel = computed(() => {
       <p class="field-hint">均位于 <code>%APPDATA%/com.xiaotools.app</code> 下，修改后自动保存。</p>
     </SectionCard>
   </div>
+  <ComposePanel v-else />
 </template>

@@ -27,7 +27,7 @@ export async function captureScreen(): Promise<string | null> {
   }
 }
 
-/** 截图并按偏好加入合成队列、切换到工作台 */
+/** 截图并按偏好加入合成队列、切换到图片合成标签 */
 export async function captureToInputs(): Promise<string | null> {
   const ui = useUiStore()
   const path = await captureScreen()
@@ -39,7 +39,7 @@ export async function captureToInputs(): Promise<string | null> {
   const capture = useCaptureStore()
   if (capture.autoAddToComposite) {
     useCompositeStore().addInputs([path])
-    ui.activeView = 'compose'
+    ui.goToCompose()
     ui.notify('截图已添加到合成队列', 'success')
   } else {
     ui.notify('截图已保存', 'success')
@@ -50,7 +50,7 @@ export async function captureToInputs(): Promise<string | null> {
 export function addCaptureToComposite(path: string): void {
   useCompositeStore().addInputs([path])
   const ui = useUiStore()
-  ui.activeView = 'compose'
+  ui.goToCompose()
   ui.notify('已添加到合成队列', 'success')
 }
 

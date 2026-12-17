@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-Windows 桌面工具：屏幕截图、多图网格合成、背景与水印、角色拼图、应用内自动更新。
+Windows 桌面工具：角色拼图（角色库、自动拼图与多图网格合成）、屏幕截图、背景与水印、应用内自动更新。
 
 - 桌面壳：Tauri 2
 - 后端：Rust（workspace：`crates/core` 平台无关核心 + `src-tauri` 薄适配层）
@@ -70,6 +70,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - 一律使用 `<script setup lang="ts">` + Composition API，路径别名 `@/` 指向 `src/`。
 - `src/stores/`（Pinia setup store）：`composite`、`capture`、`roster`、`ui`、`update`。
 - `src/features/`：每个功能由视图（`main`）、右侧面板（`panel`）、可选顶栏操作（`actions`）及 composable 组成。
+- `src/features/roster/`：角色拼图视图；页内通过 `ui.rosterTab`（`studio` / `compose`）切换角色拼图与图片合成，图片合成复用 `src/features/composite/` 的工作区、设置面板与 composable。
 - 前端调用后端统一通过 composable / store 封装（如 `useComposite.ts`、`useCapture.ts`），组件内不散落裸 `invoke`。
 - 预览图通过 Tauri asset 协议 URL 加载（`convertFileSrc`），禁止 base64 / 像素数组过 IPC。
 
@@ -82,6 +83,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 3. 图标名需在 `src/lib/icons.ts` 中已定义或补充。
 
 不引入 vue-router，页面切换由 `useUiStore` 的 `activeView` 控制（左菜单 + 中间视图 + 右侧可折叠面板 + 顶栏操作）。
+- 不再有独立“合成工作台”入口；截图/拖入文件/历史等跳转到图片合成使用 `useUiStore().goToCompose()`（切到 `roster` 视图的 `compose` 标签）。
+- `ViewId` 与 `NAV_ITEMS` 保持一一对应，不保留已删除功能的 id。
 
 ## 6. IPC 契约约定
 

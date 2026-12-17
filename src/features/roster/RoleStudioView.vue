@@ -2,9 +2,12 @@
 import { computed, onMounted } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import AppIcon from '@/components/AppIcon.vue'
+import WorkspaceView from '@/features/composite/WorkspaceView.vue'
 import { useRosterStore } from '@/stores/roster'
+import { useUiStore } from '@/stores/ui'
 
 const store = useRosterStore()
+const ui = useUiStore()
 onMounted(() => {
   void store.load()
 })
@@ -20,7 +23,31 @@ const saveLabel = computed(() => {
 </script>
 
 <template>
-  <div class="page-view roster-view">
+  <div class="roster-view">
+    <div class="studio-tabbar" role="tablist" aria-label="角色拼图功能">
+      <button
+        type="button"
+        role="tab"
+        class="studio-tab"
+        :class="{ active: ui.rosterTab === 'studio' }"
+        :aria-selected="ui.rosterTab === 'studio'"
+        @click="ui.setRosterTab('studio')"
+      >
+        <AppIcon name="users" :size="15" />角色拼图
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="studio-tab"
+        :class="{ active: ui.rosterTab === 'compose' }"
+        :aria-selected="ui.rosterTab === 'compose'"
+        @click="ui.setRosterTab('compose')"
+      >
+        <AppIcon name="layers" :size="15" />图片合成
+      </button>
+    </div>
+
+    <div v-if="ui.rosterTab === 'studio'" class="page-view roster-page">
     <section class="page-section">
       <div class="page-section-head">
         <div>
@@ -192,5 +219,10 @@ const saveLabel = computed(() => {
         </div>
       </div>
     </section>
+    </div>
+
+    <div v-else class="roster-compose">
+      <WorkspaceView />
+    </div>
   </div>
 </template>
