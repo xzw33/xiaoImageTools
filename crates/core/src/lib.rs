@@ -10,7 +10,6 @@ pub fn app_data_root() -> std::path::PathBuf {
     }
 }
 
-pub mod capture;
 pub mod composite;
 pub mod contract;
 pub mod encode;
