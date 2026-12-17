@@ -180,6 +180,7 @@ export const useRosterStore = defineStore('roster', () => {
   /** 把透明底拼图交给合成引擎：背景、水印与输出设置都在同一个结果上生效 */
   function syncComposite(res: RosterGenerateResult) {
     const composite = useCompositeStore()
+    composite.outputSize = { width: res.width, height: res.height }
     composite.config.layout = {
       columns: 1,
       gap: 0,

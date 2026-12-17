@@ -37,9 +37,10 @@ const frameStyle = computed(() => ({
   height: `${displaySize.value.height}px`,
 }))
 
-const outputSize = computed<Size>(
-  () => composite.outputSize ?? composite.previewSize ?? { width: 0, height: 0 },
-)
+const outputSize = computed<Size>(() => {
+  if (roster.result) return { width: roster.result.width, height: roster.result.height }
+  return composite.outputSize ?? composite.previewSize ?? { width: 0, height: 0 }
+})
 
 const overlayStyle = computed(() => {
   const wm = composite.config.watermark

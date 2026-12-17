@@ -110,6 +110,7 @@ describe('roster store', () => {
       },
     })
     const composite = useCompositeStore()
+    expect(composite.outputSize).toEqual({ width: 1200, height: 1200 })
     expect(composite.config.inputs).toEqual(['C:/tmp/out.png'])
     expect(composite.config.layout).toEqual({
       columns: 1,
@@ -167,6 +168,7 @@ describe('roster store', () => {
     })
     expect(store.result).toEqual(second)
     const composite = useCompositeStore()
+    expect(composite.outputSize).toEqual({ width: 800, height: 600 })
     expect(composite.config.inputs).toEqual(['C:/tmp/b.png'])
     expect(composite.config.layout.cellSize).toEqual({ width: 800, height: 600 })
   })

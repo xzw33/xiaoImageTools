@@ -75,6 +75,18 @@ describe('watermarkRectInOutput', () => {
     expect(rect).toEqual({ x: 790, y: 380, width: 200, height: 100 })
   })
 
+  it('places bottomLeft using dynamic canvas size with inward offset', () => {
+    const rect = watermarkRectInOutput({
+      output: { width: 640, height: 360 },
+      watermarkNatural: { width: 320, height: 180 },
+      scale: 0.1,
+      anchor: 'bottomLeft',
+      offset: { x: 5, y: 7 },
+    })
+    // 水印 64×36；x = 0 + 5 = 5，y = 360 - 36 - 7 = 317
+    expect(rect).toEqual({ x: 5, y: 317, width: 64, height: 36 })
+  })
+
   it('lets negative offset move outward', () => {
     const rect = watermarkRectInOutput({
       output,

@@ -29,8 +29,9 @@ pub fn compute_watermark_positions(
     let (base_x, base_y) = anchor_origin(output_size.0, output_size.1, wm_size.0, wm_size.1, anchor);
     // offset 正数向内、负数向外；Center 锚点按常规方向平移
     let (dir_x, dir_y) = match anchor {
-        Anchor::TopLeft | Anchor::BottomLeft | Anchor::Center => (1, 1),
+        Anchor::TopLeft | Anchor::Center => (1, 1),
         Anchor::TopRight => (-1, 1),
+        Anchor::BottomLeft => (1, -1),
         Anchor::BottomRight => (-1, -1),
     };
     let origin_x = base_x.saturating_add(offset.x * dir_x);
@@ -188,6 +189,43 @@ mod tests {
         assert_eq!(p, vec![(5, 6)]);
         let p = compute_watermark_positions((100, 80), (20, 10), Anchor::Center, offset(-2, 3), None);
         assert_eq!(p, vec![(38, 38)]);
+    }
+
+    #[test]
+    fn anchors_use_dynamic_canvas_size_and_inward_offsets() {
+        let canvas = (640, 360);
+        let wm = (32, 18);
+        let off = offset(5, 7);
+        assert_eq!(
+            compute_watermark_positions(canvas, wm, Anchor::TopLeft, off, None),
+            vec![(5, 7)]
+        );
+        assert_eq!(
+            compute_watermark_positions(canvas, wm, Anchor::TopRight, off, None),
+            vec![(603, 7)]
+        );
+        assert_eq!(
+            compute_watermark_positions(canvas, wm, Anchor::BottomLeft, off, None),
+            vec![(5, 335)]
+        );
+        assert_eq!(
+            compute_watermark_positions(canvas, wm, Anchor::BottomRight, off, None),
+            vec![(603, 335)]
+        );
+        assert_eq!(
+            compute_watermark_positions(canvas, wm, Anchor::Center, off, None),
+            vec![(309, 178)]
+        );
+
+        // 画布尺寸变化后锚点按新宽高重新计算
+        assert_eq!(
+            compute_watermark_positions((200, 100), wm, Anchor::BottomLeft, off, None),
+            vec![(5, 75)]
+        );
+        assert_eq!(
+            compute_watermark_positions((200, 100), wm, Anchor::BottomRight, off, None),
+            vec![(163, 75)]
+        );
     }
 
     #[test]
