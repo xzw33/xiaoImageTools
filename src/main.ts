@@ -4,6 +4,7 @@ import App from './App.vue'
 import { useUiStore } from './stores/ui'
 import './assets/main.css'
 import './assets/roster.css'
+import './assets/updater.css'
 
 const pinia = createPinia()
 const app = createApp(App).use(pinia)

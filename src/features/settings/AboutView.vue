@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import type { IconName } from '@/lib/icons'
+import { useUpdateStore } from '@/stores/update'
+
+const update = useUpdateStore()
+onMounted(() => {
+  void update.loadVersion()
+})
 
 const stack = [
   { name: 'Tauri 2', desc: '轻量桌面壳' },
@@ -8,6 +15,7 @@ const stack = [
   { name: 'Vue 3', desc: '组合式前端' },
   { name: 'Pinia', desc: '状态管理' },
   { name: 'Vite', desc: '构建工具' },
+  { name: 'Updater', desc: '自动更新' },
 ]
 
 const highlights: { icon: IconName; title: string; desc: string }[] = [
@@ -27,7 +35,7 @@ const highlights: { icon: IconName; title: string; desc: string }[] = [
         </svg>
       </div>
       <div class="about-text">
-        <h2>xiaoTools <span>v0.1.0</span></h2>
+        <h2>xiaoTools <span>v{{ update.currentVersion || '0.2.0' }}</span></h2>
         <p>截图与多图合成工具。截取屏幕、按网格拼接多张图片，叠加背景与水印，一键导出。</p>
       </div>
     </section>

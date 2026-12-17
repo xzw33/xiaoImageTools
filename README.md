@@ -14,6 +14,7 @@
 - **角色拼图**（原型功能）：角色库管理（英文 / 中文 / 照片，照片上传自动裁切压缩为 320×320 JPEG）；前后缀设置；按 `+`、`，`、`,`、`、` 分隔的中文名单生成英文文本（未匹配显示“未知”）；按 `ceil(√n)` 列、4px 间距、#f8f9fa 底色拼接 1200×1200 拼图并支持另存为 JPG；所有修改自动保存
 - **素材管理**：拖拽排序、拖入系统文件、点击添加、截图后自动加入队列
 - **历史记录**：本次会话导出记录，可定位输出文件
+- **应用内自动更新**：启动约 1.8 秒后自动检查更新（之后每 2 小时静默检查）；发现新版本时弹窗显示版本与更新内容，点击“立即更新”后显示下载进度、校验签名、静默安装并自动重启；失败可重试；“关于”页支持手动检查更新，版本号动态读取
 - **界面**：左侧菜单 + 中间工作区 + 右侧可折叠设置面板，深色 / 浅色主题
 
 ## 界面结构
@@ -41,7 +42,7 @@ src-tauri/         Tauri 薄适配层：commands、JobRegistry、窗口与权限
 src/
 ├── nav.ts         功能模块 / 菜单注册表（合成工作台 / 角色拼图 / 截图 / 历史 / 偏好 / 关于）
 ├── lib/           类型、坐标换算、校验、图标（含 Vitest 单测）
-├── stores/        Pinia：composite / roster / capture / ui
+├── stores/        Pinia：composite / roster / capture / ui / update
 ├── components/    通用 UI（图标、折叠卡片、分段控件、滑块、开关等）
 ├── features/
 │   ├── composite/ 工作台、预览、设置分区、useComposite
@@ -49,9 +50,11 @@ src/
 │   ├── roster/    角色拼图：角色库、生成结果、右侧前后缀设置面板
 │   ├── history/   历史记录
 │   ├── settings/  偏好设置、关于
+│   ├── updater/   全局更新弹窗（进度 / 重试）
 │   ├── layout/    侧边栏、顶栏、右侧面板、Toast
 │   └── progress/  进度条
-└── assets/        设计系统样式（深浅主题）
+└── assets/        设计系统样式（深浅主题）与更新弹窗样式
+.github/workflows/  release.yml：推送 v* 标签后自动构建、签名并发布 GitHub Release
 ```
 
 ### 角色拼图数据
@@ -61,6 +64,49 @@ src/
 - `roster.json`：前后缀与角色列表（自动保存）
 - `roster-photos/`：裁切压缩后的 320×320 角色照片
 - `roster-tmp/`：生成的 1200×1200 拼图（JPEG）
+
+## 发布与自动更新
+
+更新功能基于官方 `tauri-plugin-updater` + `tauri-plugin-process`，安装包与 `latest.json` 托管在 **GitHub Releases**（公开仓库可直接作为更新 CDN）：
+
+- 检查地址：`https://github.com/xzw33/xiaoImageTools/releases/latest/download/latest.json`
+- 当前版本：`0.2.0`（`package.json`、`Cargo.toml` 的 `workspace.package.version`、`src-tauri/tauri.conf.json` 三处保持一致）
+- 签名公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`
+- 签名私钥（**不要提交到仓库**）：`%USERPROFILE%\.tauri\xiaoImageTools_updater.key`（无密码，请备份并妥善保管；丢失后无法再为更新包签名）
+
+### 一次性配置 GitHub Secrets
+
+在 GitHub 仓库 `Settings → Secrets and variables → Actions` 添加：
+
+| Secret | 值 |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | 私钥文件的完整内容（`%USERPROFILE%\.tauri\xiaoImageTools_updater.key`） |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 当前密钥为空密码，可留空或填占位值 |
+
+### 发布新版本
+
+1. 同步修改版本号（例如 `0.2.1`）：`package.json`、`Cargo.toml`、`src-tauri/tauri.conf.json`
+2. 提交改动并推送标签：
+   ```bash
+   git add -A && git commit -m "release: v0.2.1"
+   git tag v0.2.1
+   git push origin main --tags
+   ```
+3. GitHub Actions（`.github/workflows/release.yml`）在 `windows-latest` 上自动执行：
+   - `tauri build` 生成 NSIS 安装包与 `.sig` 签名，上传到 GitHub Release
+   - 自动生成并上传 `latest.json`（仅 NSIS 安装包参与更新清单）
+4. 已安装旧版本的用户：启动或周期检查时发现版本变化 → 弹窗提示 → 点击“立即更新” → 下载（带进度）→ minisign 验签 → NSIS 静默安装并重启，重启后为新版本。
+
+> 首次使用自动更新：需要先发布并安装包含 updater 的版本（当前 `v0.2.0`），之后再发布更高版本才会收到更新提示。发布时保持 Release 为非草稿、非预发布，否则 `releases/latest` 不会指向它。
+
+### 本地验证构建（可选）
+
+```bash
+TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/xiaoImageTools_updater.key" \
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" npm run tauri build
+```
+
+产物位于 `target/release/bundle/nsis/`：`xiaoTools_<version>_x64-setup.exe` 与同名 `.sig`。
 
 ## 开发
 

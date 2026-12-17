@@ -5,12 +5,15 @@ import AppSidebar from '@/features/layout/AppSidebar.vue'
 import AppTopbar from '@/features/layout/AppTopbar.vue'
 import RightPanel from '@/features/layout/RightPanel.vue'
 import ToastHost from '@/features/layout/ToastHost.vue'
+import UpdateDialog from '@/features/updater/UpdateDialog.vue'
 import { setupGlobalShortcut } from '@/features/capture/useCapture'
 import { setupCompositeWatcher, setupFileDrop } from '@/features/composite/useComposite'
 import { getNavItem } from '@/nav'
 import { useUiStore } from '@/stores/ui'
+import { useUpdateStore } from '@/stores/update'
 
 const ui = useUiStore()
+const updateStore = useUpdateStore()
 const view = computed(() => getNavItem(ui.activeView))
 
 setupCompositeWatcher()
@@ -18,6 +21,7 @@ setupFileDrop()
 
 onMounted(() => {
   void setupGlobalShortcut()
+  updateStore.startAutoCheck()
 })
 </script>
 
@@ -43,6 +47,7 @@ onMounted(() => {
         </button>
       </div>
     </div>
+    <UpdateDialog />
     <ToastHost />
   </div>
 </template>

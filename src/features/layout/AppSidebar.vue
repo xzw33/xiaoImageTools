@@ -5,11 +5,13 @@ import { useCaptureStore } from '@/stores/capture'
 import { useCompositeStore } from '@/stores/composite'
 import { useRosterStore } from '@/stores/roster'
 import { useUiStore } from '@/stores/ui'
+import { useUpdateStore } from '@/stores/update'
 
 const ui = useUiStore()
 const store = useCompositeStore()
 const capture = useCaptureStore()
 const roster = useRosterStore()
+const updater = useUpdateStore()
 </script>
 
 <template>
@@ -61,7 +63,7 @@ const roster = useRosterStore()
         </div>
         <span class="shortcut-status">{{ capture.shortcutActive ? '全局快捷键已启用' : '可通过按钮触发截图' }}</span>
       </div>
-      <div class="sidebar-version">xiaoTools v0.1.0</div>
+      <div class="sidebar-version">xiaoTools v{{ updater.currentVersion || '0.2.0' }}</div>
     </div>
   </aside>
 </template>
