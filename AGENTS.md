@@ -12,7 +12,7 @@ Windows 桌面工具：角色拼图（角色库、名单生成、可调布局的
 - UI：自研 CSS 设计系统（`src/assets/*.css`，CSS 变量实现深/浅主题），不使用 UI 组件库
 - 测试：Rust 单测 + Vitest
 
-核心架构原则：**Rust 持有全部像素数据与系统能力；前端只持有配置意图、文件路径和 asset URL。大图永不经过 IPC 传输。**
+核心架构原则：**Rust 持有全部像素数据与系统能力；前端只持有配置意图、文件路径和 asset URL。大图永不经过 IPC 传输。**（例外：第三方 Snapora 截图插件自身协议会在遮罩与主进程间传递截图 PNG 数据，截图功能沿用其协议。）
 
 ## 2. 强制编码规则（最高优先级）
 
@@ -52,7 +52,6 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `contract.rs`：全部 IPC 数据契约（`CompositeConfig`、`ProgressEvent`、`RosterBook` 等）。
 - `error.rs`：`CompositeError`（`#[serde(tag = "kind", rename_all = "camelCase")]`）。
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
-- `capture.rs`：`xcap` 截图、GDI BitBlt 回退；框选截图先捕获鼠标所在显示器，枚举该显示器内可见应用窗口并按像素矩形裁剪输出 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
@@ -64,7 +63,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
 - 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
-- 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记；窗口先隐藏创建，页面渲染好截图后通过 `show_capture_overlay` 显示并聚焦。
+- 截图由 `tauri-plugin-snapora`（`rev` 锁定）提供遮罩窗口与标注界面；前端静态资源通过 `open-snapora-tauri sync public/overlay`（`postinstall` / `predev` / `prebuild`）从 `@open-snapora/tauri` 同步到 `public/overlay`，不提交生成资源。
+- `commands::save_capture_image` 接收 Snapora 返回的 PNG（base64），写入 `capture-tmp` 并调用插件剪贴板实现写入系统剪贴板；主窗口聚焦时由 `useCapture` 隐藏并在截图结束后恢复。
 
 ### src（Vue 前端）
 
@@ -72,6 +72,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `src/stores/`（Pinia setup store）：`composite`、`capture`、`roster`、`ui`、`update`。
 - `src/features/`：每个功能由视图（`main`）、右侧面板（`panel`）、可选顶栏操作（`actions`）及 composable 组成。
 - `src/features/roster/`：角色拼图视图、拼接结果预览舞台、布局设置面板；结果通过 `useCompositeStore` 复用背景/水印/输出设置分区与预览导出 composable。
+- `src/features/capture/`：`useCapture.ts` 封装 Snapora `capture`/`prewarm`、全局快捷键与截图结果落盘；截图页展示本次会话最近截图。
 - 前端调用后端统一通过 composable / store 封装（如 `useComposite.ts`、`useCapture.ts`），组件内不散落裸 `invoke`。
 - 预览图通过 Tauri asset 协议 URL 加载（`convertFileSrc`），禁止 base64 / 像素数组过 IPC。
 

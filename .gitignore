@@ -5,3 +5,4 @@ src-tauri/gen/
 .playwright-cli/
 *.log
 .DS_Store
+public/overlay/

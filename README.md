@@ -11,7 +11,7 @@
 - **实时预览**：布局、背景、水印或输出配置修改后 300 ms 防抖，由 Rust 生成长边 ≤ 800 px 的 WebP 代理图，前端仅通过 asset 协议加载
 - **导出**：PNG / JPEG（可调质量）/ WebP，可指定保存路径或自动输出到 `%APPDATA%/com.xiaotools.app/composite-tmp`
 - **可取消**：前端生成 `jobId`，后端 `JobRegistry` + `CancellationToken`，导出时可取消
-- **屏幕截图**：优先 Windows Graphics Capture（`xcap`），失败回退 GDI BitBlt；按鼠标所在显示器打开全屏框选覆盖层：移动鼠标自动选中悬浮应用窗口（无应用则为整块显示器），单击确认应用窗口，按住拖动可手动框选，点住选区内部可拖动移动，拖动选区四条边可调整大小，操作按钮位于选区内部右下角；覆盖层在截图与选区渲染完成后才显示，并以从四周向中心汇聚的缩放淡入动画进入，避免闪动；Enter 确认、Esc 取消；同时支持“全屏截图”；全局快捷键 `Ctrl+Shift+A` 触发框选截图，结果保存为 PNG 并记录在最近截图
+- **屏幕截图与标注**：集成 `@open-snapora/tauri` / `tauri-plugin-snapora`（锁版本 + 锁提交），支持多屏采集、窗口吸附、框选、矩形 / 椭圆 / 箭头 / 画笔 / 文字 / 马赛克 / 水印标注、撤销重做、取色与桌面置顶贴图；全局快捷键 `Ctrl+Shift+A` 触发截图（主窗口聚焦时自动隐藏并在结束后恢复）；确认后 PNG 写入系统剪贴板并保存到 `capture-tmp` 与最近截图
 - **历史记录**：本次会话导出记录，可定位输出文件
 - **应用内自动更新**：启动约 1.8 秒后自动检查更新（之后每 2 小时静默检查）；发现新版本时弹窗显示版本与更新内容，点击“立即更新”后显示下载进度、校验签名、静默安装并自动重启；失败可重试；“关于”页支持手动检查更新，版本号动态读取
 - **界面**：左侧菜单 + 中间工作区 + 右侧可折叠设置面板，深色 / 浅色主题
@@ -36,7 +36,7 @@
 ## 目录
 
 ```
-crates/core/       平台无关核心：契约、布局、合成、水印、编码、截图（可独立 cargo test）
+crates/core/       平台无关核心：契约、布局、合成、水印、编码（可独立 cargo test）
 src-tauri/         Tauri 薄适配层：commands、JobRegistry、窗口与权限配置
 src/
 ├── nav.ts         功能模块 / 菜单注册表（角色拼图 / 截图 / 历史 / 偏好 / 关于）
@@ -46,7 +46,7 @@ src/
 ├── features/
 │   ├── roster/    角色拼图：角色库、名单生成、拼接结果预览舞台、布局设置面板
 │   ├── composite/ 结果合成引擎：背景/水印/输出设置分区、预览导出 composable（服务角色拼图结果）
-│   ├── capture/   截图页、全屏框选窗口 CaptureOverlay、useCapture（全局快捷键）
+│   ├── capture/   截图页、useCapture（Snapora 截图、结果保存与全局快捷键）
 │   ├── history/   历史记录
 │   ├── settings/  偏好设置、关于
 │   ├── updater/   全局更新弹窗（进度 / 重试）
@@ -124,9 +124,11 @@ TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" npm run tauri build
 ## 开发
 
 ```bash
-npm install
+npm install            # 同时通过 postinstall 同步 Snapora overlay 资源到 public/overlay
 npm run tauri dev      # 启动桌面应用（需 Rust 工具链）
 ```
+
+截图功能使用 `@open-snapora/tauri@1.0.7`（精确版本）与 `tauri-plugin-snapora`（Git 依赖锁定到 commit `f3a6e2ac`）；`predev` / `prebuild` / `postinstall` 会自动执行 `open-snapora-tauri sync public/overlay`，生成的 `public/overlay/` 不入库。
 
 ## 测试与构建
 

@@ -145,27 +145,6 @@ export function normalizeCompositeError(error: unknown): CompositeError {
   }
   return { kind: 'unknown', message: '发生未知错误' }
 }
-// ─────────────── 框选截图 ───────────────
-
-export interface ScreenRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export interface CaptureOverlayContext {
-  sourcePath: string
-  imageWidth: number
-  imageHeight: number
-  monitorX: number
-  monitorY: number
-  monitorWidth: number
-  monitorHeight: number
-  initialRect: ScreenRect
-  windows: ScreenRect[]
-}
-
 // ─────────────── 角色拼图 ───────────────
 
 export interface RoleItem {

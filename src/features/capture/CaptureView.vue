@@ -4,7 +4,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { DEFAULT_SHORTCUT_LABEL, useCaptureStore } from '@/stores/capture'
 import { revealOutput } from '@/features/composite/useComposite'
-import { captureAndSave, captureRegion } from './useCapture'
+import { captureWithSnapora } from './useCapture'
 
 const capture = useCaptureStore()
 </script>
@@ -20,15 +20,12 @@ const capture = useCaptureStore()
       </div>
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
-        <h2>框选截取当前屏幕</h2>
-        <p>使用 Windows Graphics Capture 捕获鼠标所在显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后移动鼠标可选择应用窗口，按住拖动可手动框选，点住选区内部可拖动移动，拖动四条边可调整大小；Enter 确认、Esc 取消。</p>
+        <h2>截图与标注</h2>
+        <p>点击“开始截图”或按快捷键打开 Snapora 全屏遮罩：支持多屏采集、窗口吸附、框选与矩形/椭圆/箭头/画笔/文字/马赛克/水印标注。确认后自动写入系统剪贴板并保存到最近截图。</p>
         <div class="capture-hero-actions">
-          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureRegion">
+          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureWithSnapora">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />
-            {{ capture.capturing ? '正在准备…' : '框选截图' }}
-          </button>
-          <button type="button" class="btn btn-secondary btn-lg" :disabled="capture.capturing" @click="captureAndSave">
-            <AppIcon name="monitor" :size="18" />全屏截图
+            {{ capture.capturing ? '截图进行中…' : '开始截图' }}
           </button>
           <span class="capture-shortcut">
             <kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>A</kbd>
@@ -50,7 +47,7 @@ const capture = useCaptureStore()
       </div>
 
       <div v-if="capture.recent.length === 0" class="page-empty">
-        <EmptyState icon="monitor" title="暂无截图" description="点击上方“框选截图”或按快捷键即可开始：移动鼠标选应用，单击确认当前应用，拖动可手动框选。" />
+        <EmptyState icon="monitor" title="暂无截图" description="点击上方“开始截图”或按快捷键即可开始，完成后结果会写入剪贴板并记录在这里。" />
       </div>
       <div v-else class="capture-grid">
         <article v-for="path in capture.recent" :key="path" class="capture-card">
