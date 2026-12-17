@@ -170,6 +170,34 @@ pub struct RosterGenerateResult {
     pub unknown_names: Vec<String>,
 }
 
+// ─────────────── 框选截图 ───────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureOverlayContext {
+    pub source_path: String,
+    pub image_width: u32,
+    pub image_height: u32,
+    /// 目标显示器在桌面坐标系中的物理像素位置
+    pub monitor_x: i32,
+    pub monitor_y: i32,
+    pub monitor_width: u32,
+    pub monitor_height: u32,
+    /// 以下矩形均相对于截图左上角的像素坐标
+    pub initial_rect: ScreenRect,
+    /// 鼠标所在显示器内可见应用窗口，按 Z 序从前到后
+    pub windows: Vec<ScreenRect>,
+}
+
 // ─────────────── 进度 ───────────────
 
 #[derive(Debug, Clone, Serialize)]

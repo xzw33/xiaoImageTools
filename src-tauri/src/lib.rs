@@ -17,7 +17,7 @@ pub fn run() {
             commands::cancel_composite,
             commands::capture_screen,
             commands::start_capture_selection,
-            commands::get_capture_overlay_source,
+            commands::get_capture_overlay_context,
             commands::crop_capture_selection,
             commands::close_capture_overlay,
             commands::sync_window_chrome,

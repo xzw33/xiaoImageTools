@@ -52,7 +52,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `contract.rs`：全部 IPC 数据契约（`CompositeConfig`、`ProgressEvent`、`RosterBook` 等）。
 - `error.rs`：`CompositeError`（`#[serde(tag = "kind", rename_all = "camelCase")]`）。
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
-- `capture.rs`：`xcap` 截图、GDI BitBlt 回退，按像素矩形裁剪框选截图并写入 PNG。
+- `capture.rs`：`xcap` 截图、GDI BitBlt 回退；框选截图先捕获鼠标所在显示器，枚举该显示器内可见应用窗口并按像素矩形裁剪输出 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 

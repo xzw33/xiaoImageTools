@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
 
-use xiaotools_core::contract::{CompositeConfig, CompositeResult, ProgressEvent};
+use xiaotools_core::contract::{
+    CaptureOverlayContext, CompositeConfig, CompositeResult, ProgressEvent,
+};
 use xiaotools_core::error::CompositeError;
 
 use crate::state::{CaptureOverlayState, JobRegistry};
@@ -64,11 +66,15 @@ pub async fn start_capture_selection(
             "capture selection already active",
         ));
     }
-    let source =
-        tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_primary)
+    let context =
+        tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_overlay_context)
             .await
             .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
-    overlay.set(PathBuf::from(&source))?;
+    let monitor_x = context.monitor_x;
+    let monitor_y = context.monitor_y;
+    let monitor_width = context.monitor_width;
+    let monitor_height = context.monitor_height;
+    overlay.set(context)?;
 
     let window = tauri::WebviewWindowBuilder::new(
         &app,
@@ -81,24 +87,30 @@ pub async fn start_capture_selection(
     .skip_taskbar(true)
     .resizable(false)
     .shadow(false)
-    .fullscreen(true)
-    .focused(true)
+    .visible(false)
     .build()
     .map_err(|e| CompositeError::io(format!("create capture overlay: {e}")))?;
+    window
+        .set_position(tauri::PhysicalPosition::new(monitor_x, monitor_y))
+        .map_err(|e| CompositeError::io(format!("position capture overlay: {e}")))?;
+    window
+        .set_size(tauri::PhysicalSize::new(monitor_width, monitor_height))
+        .map_err(|e| CompositeError::io(format!("size capture overlay: {e}")))?;
+    window
+        .show()
+        .map_err(|e| CompositeError::io(format!("show capture overlay: {e}")))?;
     window
         .set_focus()
         .map_err(|e| CompositeError::io(format!("focus capture overlay: {e}")))?;
     Ok(())
 }
 
-/// 读取当前框选窗口对应的整屏截图路径。
+/// 读取当前框选窗口对应的截图、目标显示器与窗口列表。
 #[tauri::command]
-pub fn get_capture_overlay_source(
+pub fn get_capture_overlay_context(
     overlay: State<'_, CaptureOverlayState>,
-) -> Result<String, CompositeError> {
-    overlay
-        .get()
-        .map(|p| p.to_string_lossy().into_owned())
+) -> Result<CaptureOverlayContext, CompositeError> {
+    overlay.get()
 }
 
 /// 按框选矩形（整屏截图像素坐标）裁剪并保存 PNG，同时通知主窗口记录截图。
@@ -111,7 +123,7 @@ pub async fn crop_capture_selection(
     width: u32,
     height: u32,
 ) -> Result<String, CompositeError> {
-    let source = overlay.get()?;
+    let source = PathBuf::from(overlay.get()?.source_path);
     let out = tauri::async_runtime::spawn_blocking(move || {
         xiaotools_core::capture::crop_capture(&source, x, y, width, height)
     })
@@ -124,7 +136,11 @@ pub async fn crop_capture_selection(
 }
 
 #[tauri::command]
-pub fn close_capture_overlay(app: tauri::AppHandle) -> Result<(), CompositeError> {
+pub fn close_capture_overlay(
+    app: tauri::AppHandle,
+    overlay: State<'_, CaptureOverlayState>,
+) -> Result<(), CompositeError> {
+    overlay.clear()?;
     let window = app
         .get_webview_window("capture-overlay")
         .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;

@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { normalizeCompositeError } from '@/lib/types'
+import type { CaptureOverlayContext, ScreenRect } from '@/lib/types'
+
+type Edge = 'left' | 'right' | 'top' | 'bottom'
 
 interface Selection {
   x: number
@@ -10,20 +13,31 @@ interface Selection {
   height: number
 }
 
+const MIN_SELECTION = 2
+const DRAG_THRESHOLD = 4
+const EDGE_HIT = 8
+
 const rootEl = ref<HTMLDivElement | null>(null)
-const sourcePath = ref<string | null>(null)
+const context = ref<CaptureOverlayContext | null>(null)
 const sourceUrl = ref<string | null>(null)
-const imageWidth = ref(0)
-const imageHeight = ref(0)
 const selection = ref<Selection | null>(null)
+const locked = ref(false)
 const dragging = ref(false)
+const dragMode = ref<'pending' | 'manual' | 'edge' | null>(null)
+const activeEdge = ref<Edge | null>(null)
+const hoverEdge = ref<Edge | null>(null)
 const submitting = ref(false)
 const error = ref<string | null>(null)
 let dragOrigin = { x: 0, y: 0 }
+let clickCandidate: Selection | null = null
+let resizeInitial: Selection | null = null
+
+const imageWidth = computed(() => context.value?.imageWidth ?? 0)
+const imageHeight = computed(() => context.value?.imageHeight ?? 0)
 
 const hasSelection = computed(() => {
   const sel = selection.value
-  return sel !== null && sel.width >= 2 && sel.height >= 2
+  return sel !== null && sel.width >= MIN_SELECTION && sel.height >= MIN_SELECTION
 })
 
 const selectionStyle = computed(() => {
@@ -37,19 +51,71 @@ const selectionStyle = computed(() => {
   }
 })
 
-/** 将框选的视口坐标换算为整屏截图的像素矩形 */
+const toolbarStyle = computed(() => {
+  const sel = selection.value
+  if (!sel) return {}
+  return {
+    left: `${sel.x + sel.width}px`,
+    top: `${sel.y + sel.height}px`,
+  }
+})
+
+const cursorStyle = computed(() => {
+  const edge = activeEdge.value ?? hoverEdge.value
+  if (edge === 'left' || edge === 'right') return 'ew-resize'
+  if (edge === 'top' || edge === 'bottom') return 'ns-resize'
+  return 'crosshair'
+})
+
+function rootMetrics(): DOMRect {
+  return rootEl.value!.getBoundingClientRect()
+}
+
+function fullMonitorSelection(): Selection {
+  const rect = rootMetrics()
+  return { x: 0, y: 0, width: rect.width, height: rect.height }
+}
+
+function physicalToCss(rect: ScreenRect): Selection {
+  const ctx = context.value
+  const root = rootMetrics()
+  const sx = root.width / ctx!.imageWidth
+  const sy = root.height / ctx!.imageHeight
+  return {
+    x: rect.x * sx,
+    y: rect.y * sy,
+    width: rect.width * sx,
+    height: rect.height * sy,
+  }
+}
+
+/** 未锁定选区时，按鼠标位置选择 Z 序最前的应用窗口；无应用则整块显示器 */
+function selectionAtPoint(point: { x: number; y: number }): Selection {
+  const ctx = context.value
+  if (!ctx) return fullMonitorSelection()
+  const root = rootMetrics()
+  const ix = (point.x * ctx.imageWidth) / root.width
+  const iy = (point.y * ctx.imageHeight) / root.height
+  for (const win of ctx.windows) {
+    if (ix >= win.x && ix < win.x + win.width && iy >= win.y && iy < win.y + win.height) {
+      return physicalToCss(win)
+    }
+  }
+  return fullMonitorSelection()
+}
+
 const pixelRect = computed(() => {
   const sel = selection.value
-  const root = rootEl.value
-  if (!sel || !root || imageWidth.value <= 0 || imageHeight.value <= 0) return null
-  const rect = root.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return null
-  const sx = imageWidth.value / rect.width
-  const sy = imageHeight.value / rect.height
+  const ctx = context.value
+  if (!sel || !ctx || ctx.imageWidth <= 0 || ctx.imageHeight <= 0) return null
+  const root = rootMetrics()
+  if (root.width <= 0 || root.height <= 0) return null
+  const sx = ctx.imageWidth / root.width
+  const sy = ctx.imageHeight / root.height
   const left = Math.max(0, Math.floor(sel.x * sx))
   const top = Math.max(0, Math.floor(sel.y * sy))
-  const right = Math.min(imageWidth.value, Math.ceil((sel.x + sel.width) * sx))
-  const bottom = Math.min(imageHeight.value, Math.ceil((sel.y + sel.height) * sy))
+  const right = Math.min(ctx.imageWidth, Math.ceil((sel.x + sel.width) * sx))
+  const bottom = Math.min(ctx.imageHeight, Math.ceil((sel.y + sel.height) * sy))
   return { x: left, y: top, width: right - left, height: bottom - top }
 })
 
@@ -60,49 +126,183 @@ const pixelSizeLabel = computed(() => {
 })
 
 function localPoint(event: PointerEvent): { x: number; y: number } {
-  const rect = rootEl.value!.getBoundingClientRect()
+  const rect = rootMetrics()
   return {
     x: Math.min(rect.width, Math.max(0, event.clientX - rect.left)),
     y: Math.min(rect.height, Math.max(0, event.clientY - rect.top)),
   }
 }
 
+function normalizedRect(a: { x: number; y: number }, b: { x: number; y: number }): Selection {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y),
+  }
+}
+
+function pointInsideSelection(point: { x: number; y: number }): boolean {
+  const sel = selection.value
+  if (!sel) return false
+  return (
+    point.x >= sel.x &&
+    point.x <= sel.x + sel.width &&
+    point.y >= sel.y &&
+    point.y <= sel.y + sel.height
+  )
+}
+
+function detectEdge(point: { x: number; y: number }): Edge | null {
+  const sel = selection.value
+  if (!sel) return null
+  const candidates: { edge: Edge; dist: number }[] = []
+  const withinY = point.y >= sel.y - EDGE_HIT && point.y <= sel.y + sel.height + EDGE_HIT
+  const withinX = point.x >= sel.x - EDGE_HIT && point.x <= sel.x + sel.width + EDGE_HIT
+  if (withinY) {
+    const dl = Math.abs(point.x - sel.x)
+    if (dl <= EDGE_HIT) candidates.push({ edge: 'left', dist: dl })
+    const dr = Math.abs(point.x - (sel.x + sel.width))
+    if (dr <= EDGE_HIT) candidates.push({ edge: 'right', dist: dr })
+  }
+  if (withinX) {
+    const dt = Math.abs(point.y - sel.y)
+    if (dt <= EDGE_HIT) candidates.push({ edge: 'top', dist: dt })
+    const db = Math.abs(point.y - (sel.y + sel.height))
+    if (db <= EDGE_HIT) candidates.push({ edge: 'bottom', dist: db })
+  }
+  candidates.sort((a, b) => a.dist - b.dist)
+  return candidates[0]?.edge ?? null
+}
+
 function onPointerDown(event: PointerEvent) {
-  if (event.button !== 0 || submitting.value || !sourceUrl.value) return
+  if (event.button !== 0 || submitting.value || !context.value || !sourceUrl.value) return
   const point = localPoint(event)
-  dragOrigin = point
-  dragging.value = true
   error.value = null
-  selection.value = { x: point.x, y: point.y, width: 0, height: 0 }
+
+  if (selection.value) {
+    const edge = detectEdge(point)
+    if (edge) {
+      activeEdge.value = edge
+      hoverEdge.value = edge
+      dragging.value = true
+      dragMode.value = 'edge'
+      dragOrigin = point
+      resizeInitial = { ...selection.value }
+      locked.value = true
+      rootEl.value?.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      return
+    }
+  }
+
+  if (locked.value) {
+    if (pointInsideSelection(point)) return
+    locked.value = false
+  }
+
+  clickCandidate = selectionAtPoint(point)
+  selection.value = clickCandidate
+  dragging.value = true
+  dragMode.value = 'pending'
+  dragOrigin = point
+  activeEdge.value = null
+  hoverEdge.value = null
   rootEl.value?.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
 
 function onPointerMove(event: PointerEvent) {
-  if (!dragging.value) return
   const point = localPoint(event)
-  selection.value = {
-    x: Math.min(dragOrigin.x, point.x),
-    y: Math.min(dragOrigin.y, point.y),
-    width: Math.abs(point.x - dragOrigin.x),
-    height: Math.abs(point.y - dragOrigin.y),
+
+  if (!dragging.value) {
+    if (!locked.value) {
+      if (context.value && sourceUrl.value) {
+        selection.value = selectionAtPoint(point)
+      }
+      hoverEdge.value = null
+    } else {
+      hoverEdge.value = detectEdge(point)
+    }
+    return
+  }
+
+  if (dragMode.value === 'edge' && activeEdge.value && resizeInitial) {
+    const root = rootMetrics()
+    const next = { ...resizeInitial }
+    const right = resizeInitial.x + resizeInitial.width
+    const bottom = resizeInitial.y + resizeInitial.height
+    switch (activeEdge.value) {
+      case 'left': {
+        const x = Math.min(Math.max(0, point.x), right - MIN_SELECTION)
+        next.x = x
+        next.width = right - x
+        break
+      }
+      case 'right': {
+        const edgeX = Math.min(root.width, Math.max(resizeInitial.x + MIN_SELECTION, point.x))
+        next.width = edgeX - resizeInitial.x
+        break
+      }
+      case 'top': {
+        const y = Math.min(Math.max(0, point.y), bottom - MIN_SELECTION)
+        next.y = y
+        next.height = bottom - y
+        break
+      }
+      case 'bottom': {
+        const edgeY = Math.min(root.height, Math.max(resizeInitial.y + MIN_SELECTION, point.y))
+        next.height = edgeY - resizeInitial.y
+        break
+      }
+    }
+    selection.value = next
+    return
+  }
+
+  const dx = Math.abs(point.x - dragOrigin.x)
+  const dy = Math.abs(point.y - dragOrigin.y)
+  if (dragMode.value === 'pending' && (dx >= DRAG_THRESHOLD || dy >= DRAG_THRESHOLD)) {
+    dragMode.value = 'manual'
+  }
+  if (dragMode.value === 'manual') {
+    selection.value = normalizedRect(dragOrigin, point)
   }
 }
 
 function onPointerUp(event: PointerEvent) {
   if (!dragging.value) return
+  const mode = dragMode.value
   dragging.value = false
+  dragMode.value = null
   if (rootEl.value?.hasPointerCapture(event.pointerId)) {
     rootEl.value.releasePointerCapture(event.pointerId)
   }
-  const sel = selection.value
-  if (!sel || sel.width < 2 || sel.height < 2) selection.value = null
-}
 
-function onImageLoad(event: Event) {
-  const img = event.target as HTMLImageElement
-  imageWidth.value = img.naturalWidth
-  imageHeight.value = img.naturalHeight
+  if (mode === 'edge') {
+    activeEdge.value = null
+    resizeInitial = null
+    hoverEdge.value = detectEdge(localPoint(event))
+    locked.value = true
+    return
+  }
+
+  if (mode === 'manual') {
+    const sel = selection.value
+    if (!sel || sel.width < MIN_SELECTION || sel.height < MIN_SELECTION) {
+      selection.value = clickCandidate ?? fullMonitorSelection()
+    }
+    locked.value = true
+    clickCandidate = null
+    resizeInitial = null
+    activeEdge.value = null
+    return
+  }
+
+  const sel = clickCandidate ?? fullMonitorSelection()
+  selection.value = sel
+  locked.value = true
+  clickCandidate = null
 }
 
 function onImageError() {
@@ -145,9 +345,10 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   try {
-    const path = await invoke<string>('get_capture_overlay_source')
-    sourcePath.value = path
-    sourceUrl.value = convertFileSrc(path)
+    const ctx = await invoke<CaptureOverlayContext>('get_capture_overlay_context')
+    context.value = ctx
+    sourceUrl.value = convertFileSrc(ctx.sourcePath)
+    selection.value = physicalToCss(ctx.initialRect)
   } catch (e) {
     error.value = normalizeCompositeError(e).message
   }
@@ -162,6 +363,7 @@ onBeforeUnmount(() => {
   <div
     ref="rootEl"
     class="capture-overlay"
+    :style="{ cursor: cursorStyle }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
@@ -173,20 +375,30 @@ onBeforeUnmount(() => {
       :src="sourceUrl"
       alt=""
       draggable="false"
-      @load="onImageLoad"
       @error="onImageError"
     />
 
     <div v-if="!sourceUrl && !error" class="capture-overlay-message">正在准备截图…</div>
 
-    <div v-if="sourceUrl && !selection" class="capture-overlay-veil" />
-    <div v-if="selection" class="capture-overlay-drag" :style="selectionStyle" />
-
-    <div v-if="sourceUrl && imageWidth > 0 && !selection" class="capture-overlay-hint">
-      拖动鼠标框选截取区域 · Esc 取消
+    <div v-if="selection" class="capture-overlay-drag" :style="selectionStyle">
+      <span class="capture-overlay-handle left" />
+      <span class="capture-overlay-handle right" />
+      <span class="capture-overlay-handle top" />
+      <span class="capture-overlay-handle bottom" />
     </div>
 
-    <div v-if="selection" class="capture-overlay-toolbar" @pointerdown.stop>
+    <div v-if="sourceUrl && !locked" class="capture-overlay-hint">
+      移动鼠标选择应用窗口 · 按住拖动框选区域 · Esc 取消
+    </div>
+
+    <div
+      v-if="selection && sourceUrl && hasSelection"
+      class="capture-overlay-toolbar"
+      :style="toolbarStyle"
+      @pointerdown.stop
+      @pointermove.stop
+      @pointerup.stop
+    >
       <span class="capture-overlay-meta">{{ pixelSizeLabel || '请框选区域' }}</span>
       <button type="button" class="capture-overlay-btn" @click="cancel">
         取消 <kbd>Esc</kbd>
@@ -201,7 +413,13 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="error" class="capture-overlay-error">
+    <div
+      v-if="error"
+      class="capture-overlay-error"
+      @pointerdown.stop
+      @pointermove.stop
+      @pointerup.stop
+    >
       <p>{{ error }}</p>
       <button type="button" class="capture-overlay-btn" @click="cancel">关闭</button>
     </div>

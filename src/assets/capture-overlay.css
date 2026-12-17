@@ -34,19 +34,52 @@ html.capture-overlay-mode #app {
   -webkit-user-drag: none;
 }
 
-.capture-overlay-veil {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.32);
-  pointer-events: none;
-}
-
 .capture-overlay-drag {
   position: absolute;
   border: 1.5px solid #9a8cff;
   background: transparent;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   pointer-events: none;
+}
+
+.capture-overlay-handle {
+  position: absolute;
+  z-index: 2;
+  border-radius: 999px;
+  background: #9a8cff;
+  box-shadow: 0 0 0 1px rgba(12, 14, 21, 0.65);
+}
+
+.capture-overlay-handle.left,
+.capture-overlay-handle.right {
+  top: 50%;
+  width: 3px;
+  height: 26px;
+  transform: translateY(-50%);
+}
+
+.capture-overlay-handle.left {
+  left: -1.5px;
+}
+
+.capture-overlay-handle.right {
+  right: -1.5px;
+}
+
+.capture-overlay-handle.top,
+.capture-overlay-handle.bottom {
+  left: 50%;
+  width: 26px;
+  height: 3px;
+  transform: translateX(-50%);
+}
+
+.capture-overlay-handle.top {
+  top: -1.5px;
+}
+
+.capture-overlay-handle.bottom {
+  bottom: -1.5px;
 }
 
 .capture-overlay-hint {
@@ -65,9 +98,8 @@ html.capture-overlay-mode #app {
 
 .capture-overlay-toolbar {
   position: absolute;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  z-index: 3;
+  transform: translate(calc(-100% - 8px), calc(-100% - 8px));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -139,6 +171,7 @@ html.capture-overlay-mode #app {
 .capture-overlay-message,
 .capture-overlay-error {
   position: absolute;
+  z-index: 5;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);

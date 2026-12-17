@@ -21,7 +21,7 @@ const capture = useCaptureStore()
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
         <h2>框选截取当前屏幕</h2>
-        <p>使用 Windows Graphics Capture 捕获主显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后拖动鼠标选择区域，Enter 确认、Esc 取消；也可直接全屏截图。</p>
+        <p>使用 Windows Graphics Capture 捕获鼠标所在显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后移动鼠标可选择应用窗口，按住拖动可手动框选，拖动选区四条边可调整大小；Enter 确认、Esc 取消。</p>
         <div class="capture-hero-actions">
           <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureRegion">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />
@@ -50,7 +50,7 @@ const capture = useCaptureStore()
       </div>
 
       <div v-if="capture.recent.length === 0" class="page-empty">
-        <EmptyState icon="monitor" title="暂无截图" description="点击上方“框选截图”或按快捷键即可开始，拖动鼠标选择截取区域。" />
+        <EmptyState icon="monitor" title="暂无截图" description="点击上方“框选截图”或按快捷键即可开始：移动鼠标选应用，单击确认当前应用，拖动可手动框选。" />
       </div>
       <div v-else class="capture-grid">
         <article v-for="path in capture.recent" :key="path" class="capture-card">
