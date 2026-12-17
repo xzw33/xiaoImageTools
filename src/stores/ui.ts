@@ -4,14 +4,12 @@ import { invoke } from '@tauri-apps/api/core'
 import type { ThemePreference } from '@/lib/types'
 
 export type ViewId = 'roster' | 'capture' | 'history' | 'preferences' | 'about'
-export type RosterTab = 'studio' | 'compose'
 export type ToastTone = 'info' | 'success' | 'error'
 
 const THEME_STORAGE_KEY = 'xiaotools.theme'
 
 export const useUiStore = defineStore('ui', () => {
   const activeView = ref<ViewId>('roster')
-  const rosterTab = ref<RosterTab>('studio')
   const panelCollapsed = ref(false)
   const sidebarCollapsed = ref(false)
   const theme = ref<ThemePreference>('dark')
@@ -74,18 +72,8 @@ export const useUiStore = defineStore('ui', () => {
     activeView.value = view
   }
 
-  function setRosterTab(tab: RosterTab) {
-    rosterTab.value = tab
-  }
-
-  function goToCompose() {
-    rosterTab.value = 'compose'
-    activeView.value = 'roster'
-  }
-
   return {
     activeView,
-    rosterTab,
     panelCollapsed,
     sidebarCollapsed,
     theme,
@@ -96,7 +84,5 @@ export const useUiStore = defineStore('ui', () => {
     notify,
     dismissToast,
     goTo,
-    setRosterTab,
-    goToCompose,
   }
 })

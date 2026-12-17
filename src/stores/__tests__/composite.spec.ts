@@ -1,44 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { isSupportedImagePath, useCompositeStore } from '../composite'
+import { useCompositeStore } from '../composite'
 
 beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-describe('composite store inputs', () => {
-  it('adds inputs with dedupe', () => {
+describe('composite result defaults', () => {
+  it('uses single-cell layout, #f8f9fa background and JPEG output', () => {
     const store = useCompositeStore()
-    store.addInputs(['C:/a.png', 'C:/b.png', 'C:/a.png', ''])
-    expect(store.config.inputs).toEqual(['C:/a.png', 'C:/b.png'])
-    store.addInputs(['C:/b.png', 'C:/c.jpg'])
-    expect(store.config.inputs).toEqual(['C:/a.png', 'C:/b.png', 'C:/c.jpg'])
-  })
-
-  it('removes and reorders inputs', () => {
-    const store = useCompositeStore()
-    store.addInputs(['a.png', 'b.png', 'c.png', 'd.png'])
-    store.moveInput(0, 2)
-    expect(store.config.inputs).toEqual(['b.png', 'c.png', 'a.png', 'd.png'])
-    store.moveInput(3, 1)
-    expect(store.config.inputs).toEqual(['b.png', 'd.png', 'c.png', 'a.png'])
-    store.removeInput(1)
-    expect(store.config.inputs).toEqual(['b.png', 'c.png', 'a.png'])
-    // 越界操作不产生副作用
-    store.moveInput(0, 99)
-    store.removeInput(99)
-    expect(store.config.inputs).toEqual(['b.png', 'c.png', 'a.png'])
-    store.clearInputs()
     expect(store.config.inputs).toEqual([])
-  })
-
-  it('recognizes supported image paths', () => {
-    expect(isSupportedImagePath('C:/x/a.PNG')).toBe(true)
-    expect(isSupportedImagePath('C:/x/a.JPEG')).toBe(true)
-    expect(isSupportedImagePath('C:/x/a.webp')).toBe(true)
-    expect(isSupportedImagePath('C:/x/a.bmp')).toBe(true)
-    expect(isSupportedImagePath('C:/x/a.gif')).toBe(false)
-    expect(isSupportedImagePath('C:/x/a')).toBe(false)
+    expect(store.config.layout).toEqual({ columns: 1, gap: 0, padding: 0, fit: 'stretch' })
+    expect(store.config.background).toEqual({ type: 'color', rgba: [248, 249, 250, 255] })
+    expect(store.config.output).toEqual({ format: 'jpeg', quality: 90 })
   })
 })
 

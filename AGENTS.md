@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-Windows 桌面工具：角色拼图（角色库、自动拼图与多图网格合成）、屏幕截图、背景与水印、应用内自动更新。
+Windows 桌面工具：角色拼图（角色库、名单生成、可调布局的拼接结果及结果上的背景/水印/输出编辑）、屏幕截图、应用内自动更新。
 
 - 桌面壳：Tauri 2
 - 后端：Rust（workspace：`crates/core` 平台无关核心 + `src-tauri` 薄适配层）
@@ -53,7 +53,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `error.rs`：`CompositeError`（`#[serde(tag = "kind", rename_all = "camelCase")]`）。
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
 - `capture.rs`：`xcap` 截图，GDI BitBlt 回退。
-- `roster.rs`：角色库解析、英文文本生成、1200×1200 拼图、照片导入、持久化。
+- `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
 ### src-tauri（Tauri 薄适配层）
@@ -70,7 +70,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - 一律使用 `<script setup lang="ts">` + Composition API，路径别名 `@/` 指向 `src/`。
 - `src/stores/`（Pinia setup store）：`composite`、`capture`、`roster`、`ui`、`update`。
 - `src/features/`：每个功能由视图（`main`）、右侧面板（`panel`）、可选顶栏操作（`actions`）及 composable 组成。
-- `src/features/roster/`：角色拼图视图；页内通过 `ui.rosterTab`（`studio` / `compose`）切换角色拼图与图片合成，图片合成复用 `src/features/composite/` 的工作区、设置面板与 composable。
+- `src/features/roster/`：角色拼图视图、拼接结果预览舞台、布局设置面板；结果通过 `useCompositeStore` 复用背景/水印/输出设置分区与预览导出 composable。
 - 前端调用后端统一通过 composable / store 封装（如 `useComposite.ts`、`useCapture.ts`），组件内不散落裸 `invoke`。
 - 预览图通过 Tauri asset 协议 URL 加载（`convertFileSrc`），禁止 base64 / 像素数组过 IPC。
 
@@ -83,7 +83,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 3. 图标名需在 `src/lib/icons.ts` 中已定义或补充。
 
 不引入 vue-router，页面切换由 `useUiStore` 的 `activeView` 控制（左菜单 + 中间视图 + 右侧可折叠面板 + 顶栏操作）。
-- 不再有独立“合成工作台”入口；截图/拖入文件/历史等跳转到图片合成使用 `useUiStore().goToCompose()`（切到 `roster` 视图的 `compose` 标签）。
+- 不再有独立“合成工作台”或“图片合成”标签入口；角色拼图是唯一入口，背景/水印/输出编辑直接作用于拼接结果，导出复用合成引擎但无独立页面。
 - `ViewId` 与 `NAV_ITEMS` 保持一一对应，不保留已删除功能的 id。
 
 ## 6. IPC 契约约定
@@ -101,7 +101,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `capture-tmp/`：截图 PNG
 - `roster.json`：角色库前后缀与角色列表
 - `roster-photos/`：裁切压缩后的 320×320 角色照片
-- `roster-tmp/`：1200×1200 角色拼图
+- `roster-tmp/`：透明底角色拼图缓存（PNG，布局调整时重新生成）
+- `composite-tmp/`：未指定路径的最终导出图片与预览代理图
 
 注意：产品可见名称为 **xiaoImageTools**；`identifier`（`com.xiaotools.app`）、Rust crate 名（`xiaotools-core`、`xiaotools_lib`）与 `localStorage` 键名是内部标识，保留不变以兼容已有数据与更新链路。
 

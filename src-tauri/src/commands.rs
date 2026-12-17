@@ -89,7 +89,7 @@ pub async fn remove_roster_photo(path: String) -> Result<(), CompositeError> {
     .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
 }
 
-/// 生成英文结果与 1200×1200 拼图。
+/// 生成英文结果与透明底拼图（布局与画布尺寸由输入配置决定）。
 #[tauri::command]
 pub async fn generate_roster(
     input: xiaotools_core::contract::RosterGenerateInput,
@@ -97,22 +97,6 @@ pub async fn generate_roster(
     tauri::async_runtime::spawn_blocking(move || xiaotools_core::roster::generate(&input))
         .await
         .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
-}
-
-/// 把生成的拼图另存到用户指定路径。
-#[tauri::command]
-pub async fn export_roster_image(
-    source_path: String,
-    dest_path: String,
-) -> Result<(), CompositeError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        xiaotools_core::roster::export_image(
-            std::path::Path::new(&source_path),
-            std::path::Path::new(&dest_path),
-        )
-    })
-    .await
-    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
 }
 
 /// 同步原生窗口外观：深浅主题 + Windows 11 标题栏配色，使标题栏与页面背景无缝衔接。

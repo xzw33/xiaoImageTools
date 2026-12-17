@@ -7,7 +7,8 @@ import RightPanel from '@/features/layout/RightPanel.vue'
 import ToastHost from '@/features/layout/ToastHost.vue'
 import UpdateDialog from '@/features/updater/UpdateDialog.vue'
 import { setupGlobalShortcut } from '@/features/capture/useCapture'
-import { setupCompositeWatcher, setupFileDrop } from '@/features/composite/useComposite'
+import { setupCompositeWatcher } from '@/features/composite/useComposite'
+import { setupRosterLayoutWatcher } from '@/features/roster/useRoster'
 import { getNavItem } from '@/nav'
 import { useUiStore } from '@/stores/ui'
 import { useUpdateStore } from '@/stores/update'
@@ -17,7 +18,7 @@ const updateStore = useUpdateStore()
 const view = computed(() => getNavItem(ui.activeView))
 
 setupCompositeWatcher()
-setupFileDrop()
+setupRosterLayoutWatcher()
 
 onMounted(() => {
   void setupGlobalShortcut()

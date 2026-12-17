@@ -10,19 +10,12 @@ import type {
   Size,
 } from '@/lib/types'
 
-export const SUPPORTED_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'bmp']
-
-export function isSupportedImagePath(path: string): boolean {
-  const ext = path.split('.').pop()?.toLowerCase() ?? ''
-  return SUPPORTED_IMAGE_EXTENSIONS.includes(ext)
-}
-
 export function createDefaultCompositeConfig(): CompositeConfig {
   return {
     inputs: [],
-    layout: { columns: 3, gap: 8, padding: 16, fit: 'contain' },
-    background: { type: 'color', rgba: [244, 246, 252, 255] },
-    output: { format: 'png', quality: 90 },
+    layout: { columns: 1, gap: 0, padding: 0, fit: 'stretch' },
+    background: { type: 'color', rgba: [248, 249, 250, 255] },
+    output: { format: 'jpeg', quality: 90 },
   }
 }
 
@@ -60,33 +53,6 @@ export const useCompositeStore = defineStore('composite', () => {
         error.value = { kind: 'unknown', message: ev.message }
         break
     }
-  }
-
-  function addInputs(paths: string[]) {
-    const existing = new Set(config.value.inputs)
-    for (const path of paths) {
-      if (path && !existing.has(path)) {
-        config.value.inputs.push(path)
-        existing.add(path)
-      }
-    }
-  }
-
-  function removeInput(index: number) {
-    if (index >= 0 && index < config.value.inputs.length) {
-      config.value.inputs.splice(index, 1)
-    }
-  }
-
-  function moveInput(from: number, to: number) {
-    const inputs = config.value.inputs
-    if (from === to || from < 0 || to < 0 || from >= inputs.length || to >= inputs.length) return
-    const [item] = inputs.splice(from, 1)
-    inputs.splice(to, 0, item)
-  }
-
-  function clearInputs() {
-    config.value.inputs = []
   }
 
   function setWatermark(path: string, meta: Size | null) {
@@ -150,10 +116,6 @@ export const useCompositeStore = defineStore('composite', () => {
     watermarkMeta,
     history,
     applyProgress,
-    addInputs,
-    removeInput,
-    moveInput,
-    clearInputs,
     setWatermark,
     removeWatermark,
     resetWatermarkOffset,

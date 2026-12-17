@@ -4,7 +4,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { DEFAULT_SHORTCUT_LABEL, useCaptureStore } from '@/stores/capture'
 import { revealOutput } from '@/features/composite/useComposite'
-import { addCaptureToComposite, captureToInputs } from './useCapture'
+import { captureAndSave } from './useCapture'
 
 const capture = useCaptureStore()
 </script>
@@ -21,9 +21,9 @@ const capture = useCaptureStore()
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
         <h2>一键截取当前屏幕</h2>
-        <p>使用 Windows Graphics Capture 捕获主显示器，失败时自动回退 GDI BitBlt。截图保存为 PNG，可直接加入合成队列。</p>
+        <p>使用 Windows Graphics Capture 捕获主显示器，失败时自动回退 GDI BitBlt。截图保存为 PNG，可在下方记录中定位文件。</p>
         <div class="capture-hero-actions">
-          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureToInputs">
+          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureAndSave">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />
             {{ capture.capturing ? '正在截取…' : '立即截图' }}
           </button>
@@ -39,7 +39,7 @@ const capture = useCaptureStore()
       <div class="page-section-head">
         <div>
           <h3>最近截图</h3>
-          <p>本次会话的截图记录，点击可加入合成队列或定位文件。</p>
+          <p>本次会话的截图记录，可定位到输出文件。</p>
         </div>
         <button v-if="capture.recent.length > 0" type="button" class="btn btn-ghost btn-sm" @click="capture.clearRecent()">
           <AppIcon name="trash" :size="14" />清空记录
@@ -57,9 +57,6 @@ const capture = useCaptureStore()
           <div class="capture-card-foot">
             <span class="capture-name" :title="path">{{ path.split(/[\\/]/).pop() }}</span>
             <div class="capture-card-actions">
-              <button type="button" class="btn btn-secondary btn-xs" @click="addCaptureToComposite(path)">
-                <AppIcon name="plus" :size="13" />加入合成
-              </button>
               <button type="button" class="icon-btn sm" title="定位文件" @click="revealOutput(path)">
                 <AppIcon name="folder" :size="15" />
               </button>

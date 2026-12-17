@@ -18,7 +18,7 @@ const statusText = computed(() => {
   }
   if (store.status === 'previewing') return '正在更新预览'
   if (store.error) return '预览异常'
-  if (store.config.inputs.length === 0) return '等待素材'
+  if (store.config.inputs.length === 0) return '等待生成'
   return '预览已同步'
 })
 
@@ -41,7 +41,7 @@ const statusTone = computed(() => {
       type="button"
       class="btn btn-primary"
       :disabled="!canExport"
-      :title="issues[0]?.message ?? '按当前配置导出全分辨率图片'"
+      :title="issues[0]?.message ?? '按当前布局、背景、水印与输出设置导出全分辨率图片'"
       @click="exportComposite"
     >
       <AppIcon name="download" :size="16" />导出图片

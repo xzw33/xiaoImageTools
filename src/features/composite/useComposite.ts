@@ -1,9 +1,8 @@
 import { watch } from 'vue'
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
-import { useCompositeStore, isSupportedImagePath } from '@/stores/composite'
+import { useCompositeStore } from '@/stores/composite'
 import { useUiStore } from '@/stores/ui'
 import { validateCompositeConfig } from '@/lib/validators'
 import { normalizeCompositeError } from '@/lib/types'
@@ -15,7 +14,6 @@ const IMAGE_FILTER = [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 let previewSeq = 0
 let watcherInstalled = false
-let fileDropInstalled = false
 
 function schedulePreview(delay = PREVIEW_DEBOUNCE_MS) {
   if (previewTimer) clearTimeout(previewTimer)
@@ -37,28 +35,6 @@ export function setupCompositeWatcher() {
     },
     { deep: true },
   )
-}
-
-/** 拖拽系统文件到窗口：图片直接加入合成队列 */
-export function setupFileDrop() {
-  if (fileDropInstalled) return
-  fileDropInstalled = true
-  try {
-    void getCurrentWebview()
-      .onDragDropEvent((event) => {
-        if (event.payload.type !== 'drop') return
-        const paths = event.payload.paths.filter(isSupportedImagePath)
-        if (paths.length === 0) return
-        const store = useCompositeStore()
-        const ui = useUiStore()
-        store.addInputs(paths)
-        ui.goToCompose()
-        ui.notify(`已添加 ${paths.length} 张图片`, 'success')
-      })
-      .catch(() => {})
-  } catch {
-    // 浏览器环境无 Tauri WebView
-  }
 }
 
 /** 生成低分辨率代理预览（后端合成后返回 WebP 路径） */
@@ -211,24 +187,6 @@ export async function cancelComposite(): Promise<void> {
   }
 }
 
-export async function pickInputImages(): Promise<void> {
-  const ui = useUiStore()
-  try {
-    const selected = await open({
-      multiple: true,
-      title: '选择要合成的图片',
-      filters: IMAGE_FILTER,
-    })
-    if (!selected) return
-    const list = Array.isArray(selected) ? selected : [selected]
-    const paths = list.filter(isSupportedImagePath)
-    if (paths.length === 0) return
-    useCompositeStore().addInputs(paths)
-  } catch (e) {
-    ui.notify(`选择图片失败：${normalizeCompositeError(e).message}`, 'error')
-  }
-}
-
 export async function pickBackgroundImage(): Promise<void> {
   const ui = useUiStore()
   try {
@@ -284,7 +242,7 @@ export async function pickOutputPath(): Promise<void> {
     const ext = format === 'jpeg' ? 'jpg' : format
     const path = await save({
       title: '选择导出位置',
-      defaultPath: `xiaoImageTools-export.${ext}`,
+      defaultPath: `xiaoImageTools-collage.${ext}`,
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     })
     if (path) store.config.output.path = path

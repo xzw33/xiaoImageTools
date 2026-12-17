@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { invoke } from '@tauri-apps/api/core'
-import { ROSTER_DEFAULT_PREFIX, ROSTER_DEFAULT_SUFFIX, useRosterStore } from '../roster'
+import { DEFAULT_COLLAGE_LAYOUT, ROSTER_DEFAULT_PREFIX, ROSTER_DEFAULT_SUFFIX, useRosterStore } from '../roster'
+import { useCompositeStore } from '../composite'
 import type { RosterGenerateResult } from '@/lib/types'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
@@ -84,7 +85,7 @@ describe('roster store', () => {
 
     const result: RosterGenerateResult = {
       english: 'P|Phoebe+未知|S',
-      imagePath: 'C:/tmp/out.jpg',
+      imagePath: 'C:/tmp/out.png',
       width: 1200,
       height: 1200,
       elapsedMs: 42,
@@ -105,8 +106,67 @@ describe('roster store', () => {
         prefix: 'P|',
         suffix: '|S',
         roles: [],
+        layout: { ...DEFAULT_COLLAGE_LAYOUT },
       },
     })
+    const composite = useCompositeStore()
+    expect(composite.config.inputs).toEqual(['C:/tmp/out.png'])
+    expect(composite.config.layout).toEqual({
+      columns: 1,
+      gap: 0,
+      padding: 0,
+      fit: 'stretch',
+      cellSize: { width: 1200, height: 1200 },
+    })
+  })
+
+  it('refreshes collage with new layout from the last generated input', async () => {
+    mockedInvoke.mockResolvedValueOnce({ prefix: ROSTER_DEFAULT_PREFIX, suffix: ROSTER_DEFAULT_SUFFIX, roles: [] })
+    const store = useRosterStore()
+    await store.load()
+    store.inputText = '菲比'
+    const first: RosterGenerateResult = {
+      english: 'Phoebe',
+      imagePath: 'C:/tmp/a.png',
+      width: 1200,
+      height: 1200,
+      elapsedMs: 10,
+      matched: 1,
+      total: 1,
+      unknownNames: [],
+    }
+    const second: RosterGenerateResult = { ...first, imagePath: 'C:/tmp/b.png', width: 800, height: 600 }
+    mockedInvoke.mockResolvedValueOnce(first)
+    await store.generate()
+    mockedInvoke.mockClear()
+    mockedInvoke.mockResolvedValueOnce(second)
+
+    store.inputText = '修改但未生成'
+    store.layout.mode = 'vertical'
+    store.layout.width = 800
+    store.layout.height = 600
+    await store.refreshCollage()
+
+    expect(mockedInvoke).toHaveBeenCalledWith('generate_roster', {
+      input: {
+        text: '菲比',
+        prefix: ROSTER_DEFAULT_PREFIX,
+        suffix: ROSTER_DEFAULT_SUFFIX,
+        roles: [],
+        layout: {
+          mode: 'vertical',
+          width: 800,
+          height: 600,
+          gap: 4,
+          padding: 0,
+          fit: 'stretch',
+        },
+      },
+    })
+    expect(store.result).toEqual(second)
+    const composite = useCompositeStore()
+    expect(composite.config.inputs).toEqual(['C:/tmp/b.png'])
+    expect(composite.config.layout.cellSize).toEqual({ width: 800, height: 600 })
   })
 
   it('handles generation errors and resets defaults', async () => {

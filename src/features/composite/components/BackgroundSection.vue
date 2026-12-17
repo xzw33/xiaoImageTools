@@ -24,7 +24,7 @@ const bgType = computed({
   set: (type: BgType) => {
     if (type === background.value.type) return
     if (type === 'color') {
-      store.config.background = { type: 'color', rgba: [244, 246, 252, 255] }
+      store.config.background = { type: 'color', rgba: [248, 249, 250, 255] }
     } else if (type === 'image') {
       store.config.background = { type: 'image', path: '', opacity: 1, fit: 'cover' }
     } else {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import AppIcon from '@/components/AppIcon.vue'
 import SectionCard from '@/components/SectionCard.vue'
-import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { useCaptureStore } from '@/stores/capture'
-import { captureToInputs } from './useCapture'
+import { captureAndSave } from './useCapture'
 
 const capture = useCaptureStore()
 </script>
@@ -11,14 +10,8 @@ const capture = useCaptureStore()
 <template>
   <div class="panel-sections">
     <SectionCard title="截图选项" icon="camera">
-      <div class="field switch-row">
-        <div>
-          <div class="field-label">截图后自动加入队列</div>
-          <p class="field-hint">开启后截图完成会直接切换到角色拼图的“图片合成”标签并触发预览。</p>
-        </div>
-        <ToggleSwitch v-model="capture.autoAddToComposite" />
-      </div>
-      <button type="button" class="btn btn-primary btn-block" :disabled="capture.capturing" @click="captureToInputs">
+      <p class="field-hint">截图会保存到应用数据目录并记录在“最近截图”中。</p>
+      <button type="button" class="btn btn-primary btn-block" :disabled="capture.capturing" @click="captureAndSave">
         <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="16" :class="{ spin: capture.capturing }" />
         {{ capture.capturing ? '正在截取…' : '立即截图' }}
       </button>

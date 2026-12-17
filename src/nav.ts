@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
 import type { IconName } from '@/lib/icons'
 import type { ViewId } from '@/stores/ui'
-import RoleStudioActions from '@/features/roster/RoleStudioActions.vue'
+import ComposeActions from '@/features/composite/components/ComposeActions.vue'
 import CapturePanel from '@/features/capture/CapturePanel.vue'
 import CaptureView from '@/features/capture/CaptureView.vue'
 import HistoryPanel from '@/features/history/HistoryPanel.vue'
@@ -33,18 +33,18 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: 'roster',
     label: '角色拼图',
-    description: '角色库、英文生成、多图合成与 1200×1200 拼图',
+    description: '角色库、英文生成、可调布局拼图与结果编辑',
     icon: 'users',
     group: '创作',
     main: RoleStudioView,
     panel: RoleStudioPanel,
     panelTitle: '角色拼图设置',
-    actions: RoleStudioActions,
+    actions: ComposeActions,
   },
   {
     id: 'capture',
     label: '屏幕截图',
-    description: '截取当前屏幕，保存为 PNG 并加入合成队列',
+    description: '截取当前屏幕，保存为 PNG 并记录在最近截图',
     icon: 'camera',
     group: '创作',
     main: CaptureView,

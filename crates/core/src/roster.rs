@@ -1,28 +1,21 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use image::imageops::FilterType;
-use image::{Rgba, RgbaImage};
+use image::RgbaImage;
 use serde_json;
 use uuid::Uuid;
 
 use crate::composite::fit_into_cell;
 use crate::contract::{
-    FitMode, OutputFormat, RosterBook, RosterGenerateInput, RosterGenerateResult,
+    CollageLayoutConfig, CollageLayoutMode, FitMode, OutputFormat, RosterBook,
+    RosterGenerateInput, RosterGenerateResult,
 };
 use crate::encode::encode_rgba;
 use crate::error::CompositeError;
 
-/// 拼图固定边长（与原型一致）
-pub const COLLAGE_SIZE: u32 = 1200;
-/// 单元格间距
-pub const COLLAGE_GAP: u32 = 4;
-/// 画布底色 #f8f9fa
-pub const COLLAGE_BG: [u8; 4] = [0xf8, 0xf9, 0xfa, 0xff];
 /// 上传照片压缩后的边长
 pub const AVATAR_SIZE: u32 = 320;
 pub const AVATAR_QUALITY: u8 = 80;
-pub const COLLAGE_QUALITY: u8 = 90;
 pub const UNKNOWN_NAME: &str = "未知";
 
 pub const DEFAULT_PREFIX: &str = "Asia|Female|level 8|";
@@ -117,18 +110,51 @@ pub fn axis_layout(total: u32, count: u32, gap: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// 按原型的网格规则把照片拼成 1200×1200：列数 = ceil(sqrt(n))，行数 = ceil(n / 列数)。
-/// 单元格内直接拉伸填满（与原型 ctx.drawImage 一致）；缺失或无法解码的照片留空。
-pub fn compose_collage(photos: &[Option<PathBuf>]) -> Result<RgbaImage, CompositeError> {
-    let mut canvas = RgbaImage::from_pixel(COLLAGE_SIZE, COLLAGE_SIZE, Rgba(COLLAGE_BG));
+/// 按布局配置把照片拼成透明底图：竖向（每行 1 张）、横向（单行）或每行 2 张自动换行。
+/// 画布尺寸、间距、外边距与适应方式由配置决定；缺失或无法解码的照片留空（透明）。
+pub fn compose_collage(
+    photos: &[Option<PathBuf>],
+    layout: &CollageLayoutConfig,
+) -> Result<RgbaImage, CompositeError> {
+    if layout.width == 0 || layout.height == 0 {
+        return Err(CompositeError::layout_invalid(
+            "collage width and height must be > 0",
+        ));
+    }
+    if (layout.width as u64).saturating_mul(layout.height as u64) > 150_000_000 {
+        return Err(CompositeError::layout_invalid(
+            "collage canvas is too large (over 150 megapixels)",
+        ));
+    }
+    let padding = layout.padding as u64;
+    if padding * 2 >= layout.width as u64 || padding * 2 >= layout.height as u64 {
+        return Err(CompositeError::layout_invalid(
+            "collage padding leaves no room for cells",
+        ));
+    }
+    let inner_w = (layout.width as u64 - padding * 2) as u32;
+    let inner_h = (layout.height as u64 - padding * 2) as u32;
+
+    let mut canvas = RgbaImage::new(layout.width, layout.height);
     let count = photos.len() as u32;
     if count == 0 {
         return Ok(canvas);
     }
-    let cols = (count as f64).sqrt().ceil().max(1.0) as u32;
+    let cols = match layout.mode {
+        CollageLayoutMode::Vertical => 1,
+        CollageLayoutMode::Horizontal => count,
+        CollageLayoutMode::TwoPerRow => count.min(2),
+    };
     let rows = count.div_ceil(cols);
-    let xs = axis_layout(COLLAGE_SIZE, cols, COLLAGE_GAP);
-    let ys = axis_layout(COLLAGE_SIZE, rows, COLLAGE_GAP);
+    let gap_x_total = layout.gap as u64 * cols.saturating_sub(1) as u64;
+    let gap_y_total = layout.gap as u64 * rows.saturating_sub(1) as u64;
+    if gap_x_total >= inner_w as u64 || gap_y_total >= inner_h as u64 {
+        return Err(CompositeError::layout_invalid(
+            "collage gap leaves no room for cells",
+        ));
+    }
+    let xs = axis_layout(inner_w, cols, layout.gap);
+    let ys = axis_layout(inner_h, rows, layout.gap);
 
     for (i, photo) in photos.iter().enumerate() {
         let Some(path) = photo else { continue };
@@ -149,8 +175,13 @@ pub fn compose_collage(photos: &[Option<PathBuf>]) -> Result<RgbaImage, Composit
         if cw == 0 || ch == 0 {
             continue;
         }
-        let fitted = image::imageops::resize(&img, cw, ch, FilterType::Triangle);
-        image::imageops::overlay(&mut canvas, &fitted, x as i64, y as i64);
+        let fitted = crate::composite::fit_into_cell(&img, cw, ch, layout.fit);
+        image::imageops::overlay(
+            &mut canvas,
+            &fitted,
+            (padding + x as u64) as i64,
+            (padding + y as u64) as i64,
+        );
     }
     Ok(canvas)
 }
@@ -187,7 +218,7 @@ pub fn remove_photo_in(root: &Path, photo: &Path) -> Result<(), CompositeError> 
     Ok(())
 }
 
-/// 生成英文文本 + 1200×1200 拼图，拼图写入 roster-tmp 目录。
+/// 生成英文文本与透明底拼图（布局与画布尺寸由输入配置决定），写入 roster-tmp 目录。
 pub fn generate_in(
     root: &Path,
     input: &RosterGenerateInput,
@@ -223,43 +254,24 @@ pub fn generate_in(
     }
 
     let english = build_english(&input.prefix, &english_names, &input.suffix);
-    let canvas = compose_collage(&photos)?;
+    let canvas = compose_collage(&photos, &input.layout)?;
 
     let dir = tmp_dir_in(root);
     std::fs::create_dir_all(&dir).map_err(|e| CompositeError::io(e.to_string()))?;
-    let out_path = dir.join(format!("{}.jpg", Uuid::new_v4()));
-    encode_rgba(
-        &canvas,
-        OutputFormat::Jpeg,
-        Some(COLLAGE_QUALITY),
-        &out_path,
-    )?;
+    let out_path = dir.join(format!("{}.png", Uuid::new_v4()));
+    encode_rgba(&canvas, OutputFormat::Png, None, &out_path)?;
 
     let total = names.len() as u32;
     Ok(RosterGenerateResult {
         english,
         image_path: out_path.to_string_lossy().into_owned(),
-        width: COLLAGE_SIZE,
-        height: COLLAGE_SIZE,
+        width: input.layout.width,
+        height: input.layout.height,
         elapsed_ms: start.elapsed().as_millis() as u64,
         matched,
         total,
         unknown_names,
     })
-}
-
-/// 另存为：把生成的拼图复制到用户指定路径。
-pub fn export_image_in(source: &Path, dest: &Path) -> Result<(), CompositeError> {
-    if !source.is_file() {
-        return Err(CompositeError::input_not_found(source.display().to_string()));
-    }
-    if let Some(parent) = dest.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent).map_err(|e| CompositeError::io(e.to_string()))?;
-        }
-    }
-    std::fs::copy(source, dest).map_err(|e| CompositeError::io(e.to_string()))?;
-    Ok(())
 }
 
 // ─────────────── 正式入口（使用应用数据目录） ───────────────
@@ -284,14 +296,34 @@ pub fn generate(input: &RosterGenerateInput) -> Result<RosterGenerateResult, Com
     generate_in(&crate::app_data_root(), input)
 }
 
-pub fn export_image(source: &Path, dest: &Path) -> Result<(), CompositeError> {
-    export_image_in(source, dest)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::contract::Role;
+    use image::Rgba;
+
+    fn layout(
+        mode: CollageLayoutMode,
+        width: u32,
+        height: u32,
+        gap: u32,
+        padding: u32,
+        fit: FitMode,
+    ) -> CollageLayoutConfig {
+        CollageLayoutConfig {
+            mode,
+            width,
+            height,
+            gap,
+            padding,
+            fit,
+        }
+    }
+
+    fn square_layout() -> CollageLayoutConfig {
+        layout(CollageLayoutMode::TwoPerRow, 1200, 1200, 4, 0, FitMode::Stretch)
+    }
+
 
     fn solid_png(path: &Path, w: u32, h: u32, color: [u8; 4]) {
         let img = RgbaImage::from_pixel(w, h, Rgba(color));
@@ -353,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn compose_collage_layout_and_blank_cells() {
+    fn compose_collage_two_per_row_uses_transparent_blank_cells() {
         let dir = tempfile::tempdir().unwrap();
         let red = dir.path().join("red.png");
         let blue = dir.path().join("blue.png");
@@ -362,58 +394,101 @@ mod tests {
 
         // 4 个位置：2×2 网格，红 / 空 / 蓝 / 空
         let photos = vec![Some(red), None, Some(blue), None];
-        let canvas = compose_collage(&photos).unwrap();
+        let canvas = compose_collage(&photos, &square_layout()).unwrap();
         assert_eq!(canvas.dimensions(), (1200, 1200));
-        // 左上红
-        assert_eq!(canvas.get_pixel(300, 300).0, [255, 0, 0, 255]);
-        // 右上为空 → 底色
-        assert_eq!(canvas.get_pixel(900, 300).0, COLLAGE_BG);
-        // 左下蓝（整格拉伸填满）
-        assert_eq!(canvas.get_pixel(300, 900).0, [0, 0, 255, 255]);
-        assert_eq!(canvas.get_pixel(590, 1190).0, [0, 0, 255, 255]);
-        // 右下为空 → 底色
-        assert_eq!(canvas.get_pixel(900, 900).0, COLLAGE_BG);
-        // 间距处为底色
-        assert_eq!(canvas.get_pixel(600, 300).0, COLLAGE_BG);
-        assert_eq!(canvas.get_pixel(300, 600).0, COLLAGE_BG);
+        let xs = axis_layout(1200, 2, 4);
+        let ys = axis_layout(1200, 2, 4);
+        let center = |x: (u32, u32), y: (u32, u32)| (x.0 + x.1 / 2, y.0 + y.1 / 2);
+        let (cx0, cy0) = center(xs[0], ys[0]);
+        let (cx1, cy1) = center(xs[1], ys[0]);
+        let (cx2, cy2) = center(xs[0], ys[1]);
+        let (cx3, cy3) = center(xs[1], ys[1]);
+        assert_eq!(canvas.get_pixel(cx0, cy0).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(cx1, cy1).0[3], 0);
+        assert_eq!(canvas.get_pixel(cx2, cy2).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(cx3, cy3).0[3], 0);
+        // 间距处透明
+        assert_eq!(canvas.get_pixel(xs[1].0 - 2, cy0).0[3], 0);
+        assert_eq!(canvas.get_pixel(cx0, ys[1].0 - 2).0[3], 0);
     }
 
     #[test]
-    fn compose_collage_3_and_5_items_use_sqrt_columns() {
+    fn compose_collage_supports_vertical_horizontal_and_custom_sizes() {
         let dir = tempfile::tempdir().unwrap();
-        let img = dir.path().join("c.png");
-        solid_png(&img, 8, 8, [10, 120, 220, 255]);
+        let red = dir.path().join("red.png");
+        let blue = dir.path().join("blue.png");
+        solid_png(&red, 40, 40, [255, 0, 0, 255]);
+        solid_png(&blue, 40, 40, [0, 0, 255, 255]);
 
-        // 3 张 → 2 列 2 行；第 3 张在左下
-        let canvas3 = compose_collage(&[Some(img.clone()), Some(img.clone()), Some(img.clone())]).unwrap();
-        assert_eq!(canvas3.get_pixel(300, 300).0, [10, 120, 220, 255]);
-        assert_eq!(canvas3.get_pixel(900, 300).0, [10, 120, 220, 255]);
-        assert_eq!(canvas3.get_pixel(300, 900).0, [10, 120, 220, 255]);
-        assert_eq!(canvas3.get_pixel(900, 900).0, COLLAGE_BG);
+        // 竖向：单列、自定义 300×600
+        let vertical = layout(CollageLayoutMode::Vertical, 300, 600, 4, 0, FitMode::Stretch);
+        let canvas = compose_collage(&[Some(red.clone()), Some(blue.clone())], &vertical).unwrap();
+        assert_eq!(canvas.dimensions(), (300, 600));
+        let ys = axis_layout(600, 2, 4);
+        assert_eq!(canvas.get_pixel(150, ys[0].0 + ys[0].1 / 2).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(150, ys[1].0 + ys[1].1 / 2).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(150, ys[1].0 - 2).0[3], 0);
 
-        // 5 张 → 3 列 2 行
-        let five = vec![Some(img); 5];
-        let canvas5 = compose_collage(&five).unwrap();
-        let xs = axis_layout(COLLAGE_SIZE, 3, COLLAGE_GAP);
-        let ys = axis_layout(COLLAGE_SIZE, 2, COLLAGE_GAP);
-        // 第 5 张位于第 2 行第 2 列
-        let (x, w) = xs[1];
-        let (y, h) = ys[1];
-        assert_eq!(canvas5.get_pixel(x + w / 2, y + h / 2).0, [10, 120, 220, 255]);
-        // 第 2 行第 3 列未使用 → 底色
-        let (x3, w3) = xs[2];
-        assert_eq!(canvas5.get_pixel(x3 + w3 / 2, y + h / 2).0, COLLAGE_BG);
+        // 横向：单行、自定义 600×300
+        let horizontal = layout(CollageLayoutMode::Horizontal, 600, 300, 4, 0, FitMode::Stretch);
+        let canvas = compose_collage(
+            &[Some(red.clone()), Some(blue.clone()), Some(red.clone())],
+            &horizontal,
+        )
+        .unwrap();
+        assert_eq!(canvas.dimensions(), (600, 300));
+        let xs = axis_layout(600, 3, 4);
+        assert_eq!(canvas.get_pixel(xs[0].0 + xs[0].1 / 2, 150).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(xs[1].0 + xs[1].1 / 2, 150).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(xs[2].0 + xs[2].1 / 2, 150).0, [255, 0, 0, 255]);
+
+        // 每行两张换行：3 张 → 2 列 2 行，第 3 张在左下
+        let two = layout(CollageLayoutMode::TwoPerRow, 300, 300, 4, 0, FitMode::Stretch);
+        let canvas =
+            compose_collage(&[Some(red.clone()), Some(blue), Some(red)], &two).unwrap();
+        let xs = axis_layout(300, 2, 4);
+        let ys = axis_layout(300, 2, 4);
+        assert_eq!(canvas.get_pixel(xs[0].0 + xs[0].1 / 2, ys[1].0 + ys[1].1 / 2).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(xs[1].0 + xs[1].1 / 2, ys[1].0 + ys[1].1 / 2).0[3], 0);
+    }
+
+    #[test]
+    fn compose_collage_padding_and_invalid_layouts() {
+        let dir = tempfile::tempdir().unwrap();
+        let red = dir.path().join("red.png");
+        solid_png(&red, 20, 20, [255, 0, 0, 255]);
+        let padded = layout(CollageLayoutMode::Vertical, 200, 200, 0, 10, FitMode::Stretch);
+        let canvas = compose_collage(&[Some(red)], &padded).unwrap();
+        assert_eq!(canvas.dimensions(), (200, 200));
+        assert_eq!(canvas.get_pixel(10, 10).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(9, 9).0[3], 0);
+
+        let zero = layout(CollageLayoutMode::Vertical, 0, 100, 0, 0, FitMode::Cover);
+        assert!(matches!(
+            compose_collage(&[], &zero).unwrap_err(),
+            CompositeError::LayoutInvalid { .. }
+        ));
+        let too_much_padding = layout(CollageLayoutMode::Vertical, 200, 200, 0, 100, FitMode::Cover);
+        assert!(matches!(
+            compose_collage(&[], &too_much_padding).unwrap_err(),
+            CompositeError::LayoutInvalid { .. }
+        ));
+        let too_much_gap = layout(CollageLayoutMode::Horizontal, 300, 100, 200, 0, FitMode::Cover);
+        assert!(matches!(
+            compose_collage(&[None, None, None], &too_much_gap).unwrap_err(),
+            CompositeError::LayoutInvalid { .. }
+        ));
     }
 
     #[test]
     fn compose_collage_handles_empty_and_broken_paths() {
-        let canvas = compose_collage(&[]).unwrap();
+        let canvas = compose_collage(&[], &square_layout()).unwrap();
         assert_eq!(canvas.dimensions(), (1200, 1200));
-        assert_eq!(canvas.get_pixel(600, 600).0, COLLAGE_BG);
+        assert_eq!(canvas.get_pixel(600, 600).0[3], 0);
 
         let broken = vec![Some(PathBuf::from("C:/definitely/not/here.png")), None];
-        let canvas = compose_collage(&broken).unwrap();
-        assert_eq!(canvas.get_pixel(300, 300).0, COLLAGE_BG);
+        let canvas = compose_collage(&broken, &square_layout()).unwrap();
+        assert_eq!(canvas.get_pixel(300, 300).0[3], 0);
     }
 
     #[test]
@@ -503,6 +578,7 @@ mod tests {
                 role("b", "洛可可", "Rococo", Some(blue)),
                 role("c", "无人", "Nobody", None),
             ],
+            layout: square_layout(),
         };
         let res = generate_in(&root, &input).unwrap();
         assert_eq!(res.english, "Asia|Female|Phoebe+未知+Rococo+Phoebe|End");
@@ -517,15 +593,21 @@ mod tests {
         );
         let img = image::open(&res.image_path).unwrap();
         assert_eq!((img.width(), img.height()), (1200, 1200));
-        // 4 个位置 → 2×2：红 / 空(未知) / 蓝 / 红
+        // 4 个位置 → 2×2：红 / 透明(未知) / 蓝 / 红
         let img = img.to_rgba8();
         let reddish = |p: &Rgba<u8>| p.0[0] > 180 && p.0[1] < 90 && p.0[2] < 90;
         let bluish = |p: &Rgba<u8>| p.0[2] > 180 && p.0[0] < 90 && p.0[1] < 90;
-        let bgish = |p: &Rgba<u8>| p.0[0] > 225 && p.0[1] > 225 && p.0[2] > 225;
-        assert!(reddish(img.get_pixel(300, 300)), "cell0");
-        assert!(bgish(img.get_pixel(900, 300)), "cell1 unknown");
-        assert!(bluish(img.get_pixel(300, 900)), "cell2");
-        assert!(reddish(img.get_pixel(900, 900)), "cell3 duplicate");
+        let xs = axis_layout(1200, 2, 4);
+        let ys = axis_layout(1200, 2, 4);
+        let center = |x: (u32, u32), y: (u32, u32)| (x.0 + x.1 / 2, y.0 + y.1 / 2);
+        let (cx0, cy0) = center(xs[0], ys[0]);
+        let (cx1, cy1) = center(xs[1], ys[0]);
+        let (cx2, cy2) = center(xs[0], ys[1]);
+        let (cx3, cy3) = center(xs[1], ys[1]);
+        assert!(reddish(img.get_pixel(cx0, cy0)), "cell0");
+        assert_eq!(img.get_pixel(cx1, cy1).0[3], 0, "cell1 unknown");
+        assert!(bluish(img.get_pixel(cx2, cy2)), "cell2");
+        assert!(reddish(img.get_pixel(cx3, cy3)), "cell3 duplicate");
     }
 
     #[test]
@@ -537,6 +619,7 @@ mod tests {
             prefix: "P".into(),
             suffix: "S".into(),
             roles: vec![],
+            layout: square_layout(),
         };
         assert!(matches!(
             generate_in(&root, &input).unwrap_err(),
@@ -549,19 +632,11 @@ mod tests {
         assert_eq!(res.english, "PAlphaS");
         assert!(res.unknown_names.is_empty());
         assert!(Path::new(&res.image_path).is_file());
-    }
 
-    #[test]
-    fn export_image_copies_to_destination() {
-        let dir = tempfile::tempdir().unwrap();
-        let src = dir.path().join("src.jpg");
-        std::fs::write(&src, b"fake-jpg").unwrap();
-        let dest = dir.path().join("nested/dir/out.jpg");
-        export_image_in(&src, &dest).unwrap();
-        assert_eq!(std::fs::read(&dest).unwrap(), b"fake-jpg");
-        assert!(matches!(
-            export_image_in(&dir.path().join("missing.jpg"), &dest).unwrap_err(),
-            CompositeError::InputNotFound { .. }
-        ));
+        input.layout = layout(CollageLayoutMode::Vertical, 400, 600, 0, 0, FitMode::Cover);
+        let res = generate_in(&root, &input).unwrap();
+        assert_eq!((res.width, res.height), (400, 600));
+        let img = image::open(&res.image_path).unwrap();
+        assert_eq!((img.width(), img.height()), (400, 600));
     }
 }

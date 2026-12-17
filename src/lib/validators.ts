@@ -14,7 +14,7 @@ export function validateCompositeConfig(config: CompositeConfig): ValidationIssu
   const { layout, watermark, output, background } = config
 
   if (config.inputs.length === 0) {
-    issues.push({ field: 'inputs', message: '请先添加至少一张图片' })
+    issues.push({ field: 'inputs', message: '请先生成角色拼图' })
   }
 
   if (!Number.isInteger(layout.columns) || layout.columns < 1 || layout.columns > 20) {

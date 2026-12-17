@@ -9,7 +9,6 @@ export const useCaptureStore = defineStore('capture', () => {
   const error = ref<string | null>(null)
   const lastCapturePath = ref<string | null>(null)
   const recent = ref<string[]>([])
-  const autoAddToComposite = ref(true)
   const shortcutActive = ref(false)
 
   function recordCapture(path: string) {
@@ -27,7 +26,6 @@ export const useCaptureStore = defineStore('capture', () => {
     error,
     lastCapturePath,
     recent,
-    autoAddToComposite,
     shortcutActive,
     recordCapture,
     clearRecent,

@@ -160,11 +160,23 @@ export interface RosterBook {
   roles: RoleItem[]
 }
 
+export type CollageLayoutMode = 'vertical' | 'horizontal' | 'twoPerRow'
+
+export interface CollageLayoutConfig {
+  mode: CollageLayoutMode
+  width: number
+  height: number
+  gap: number
+  padding: number
+  fit: FitMode
+}
+
 export interface RosterGenerateInput {
   text: string
   prefix: string
   suffix: string
   roles: RoleItem[]
+  layout: CollageLayoutConfig
 }
 
 export interface RosterGenerateResult {

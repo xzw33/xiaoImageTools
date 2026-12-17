@@ -32,9 +32,9 @@ function fileName(path: string): string {
       </div>
 
       <div v-if="store.history.length === 0" class="page-empty">
-        <EmptyState icon="clock" title="还没有导出记录" description="在角色拼图的“图片合成”中点击“导出图片”后，结果会记录在这里。">
-          <button type="button" class="btn btn-primary" @click="ui.goToCompose()">
-            <AppIcon name="layers" :size="15" />前往图片合成
+        <EmptyState icon="clock" title="还没有导出记录" description="在角色拼图生成拼接结果并点击“导出图片”后，结果会记录在这里。">
+          <button type="button" class="btn btn-primary" @click="ui.goTo('roster')">
+            <AppIcon name="layers" :size="15" />前往角色拼图
           </button>
         </EmptyState>
       </div>

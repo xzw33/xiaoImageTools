@@ -126,6 +126,25 @@ pub struct RosterBook {
     pub roles: Vec<Role>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CollageLayoutMode {
+    Vertical,
+    Horizontal,
+    TwoPerRow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollageLayoutConfig {
+    pub mode: CollageLayoutMode,
+    pub width: u32,
+    pub height: u32,
+    pub gap: u32,
+    pub padding: u32,
+    pub fit: FitMode,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RosterGenerateInput {
@@ -133,6 +152,7 @@ pub struct RosterGenerateInput {
     pub prefix: String,
     pub suffix: String,
     pub roles: Vec<Role>,
+    pub layout: CollageLayoutConfig,
 }
 
 #[derive(Debug, Clone, Serialize)]

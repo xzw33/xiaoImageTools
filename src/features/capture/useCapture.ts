@@ -1,7 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { register } from '@tauri-apps/plugin-global-shortcut'
 import { DEFAULT_SHORTCUT_ACCELERATOR, useCaptureStore } from '@/stores/capture'
-import { useCompositeStore } from '@/stores/composite'
 import { useUiStore } from '@/stores/ui'
 import { normalizeCompositeError } from '@/lib/types'
 import type { ProgressEvent } from '@/lib/types'
@@ -27,8 +26,8 @@ export async function captureScreen(): Promise<string | null> {
   }
 }
 
-/** 截图并按偏好加入合成队列、切换到图片合成标签 */
-export async function captureToInputs(): Promise<string | null> {
+/** 截取当前屏幕并保存为 PNG 临时文件 */
+export async function captureAndSave(): Promise<string | null> {
   const ui = useUiStore()
   const path = await captureScreen()
   if (!path) {
@@ -36,22 +35,8 @@ export async function captureToInputs(): Promise<string | null> {
     if (capture.error) ui.notify(`截图失败：${capture.error}`, 'error')
     return null
   }
-  const capture = useCaptureStore()
-  if (capture.autoAddToComposite) {
-    useCompositeStore().addInputs([path])
-    ui.goToCompose()
-    ui.notify('截图已添加到合成队列', 'success')
-  } else {
-    ui.notify('截图已保存', 'success')
-  }
+  ui.notify('截图已保存', 'success')
   return path
-}
-
-export function addCaptureToComposite(path: string): void {
-  useCompositeStore().addInputs([path])
-  const ui = useUiStore()
-  ui.goToCompose()
-  ui.notify('已添加到合成队列', 'success')
 }
 
 /** 注册全局截图快捷键（Ctrl+Shift+A） */
@@ -61,7 +46,7 @@ export async function setupGlobalShortcut(): Promise<void> {
   try {
     await register(DEFAULT_SHORTCUT_ACCELERATOR, (event) => {
       if (event.state === 'Pressed') {
-        void captureToInputs()
+        void captureAndSave()
       }
     })
     shortcutInstalled = true

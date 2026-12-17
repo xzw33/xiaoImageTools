@@ -1,18 +1,41 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import { open, save } from '@tauri-apps/plugin-dialog'
-import type { RosterBook, RosterGenerateInput, RosterGenerateResult, RoleItem } from '@/lib/types'
+import { open } from '@tauri-apps/plugin-dialog'
+import type {
+  CollageLayoutConfig,
+  RosterBook,
+  RosterGenerateInput,
+  RosterGenerateResult,
+  RoleItem,
+} from '@/lib/types'
 import { normalizeCompositeError } from '@/lib/types'
+import { useCompositeStore } from '@/stores/composite'
 import { useUiStore } from '@/stores/ui'
 
 // 与 crates/core/src/roster.rs 中的 DEFAULT_PREFIX / DEFAULT_SUFFIX 保持一致
 export const ROSTER_DEFAULT_PREFIX = 'Asia|Female|level 8|'
 export const ROSTER_DEFAULT_SUFFIX = '+ Random 4 stars | The novice pool has not been moved'
 
+export const DEFAULT_COLLAGE_LAYOUT: CollageLayoutConfig = {
+  mode: 'twoPerRow',
+  width: 1200,
+  height: 1200,
+  gap: 4,
+  padding: 0,
+  fit: 'stretch',
+}
+
 const IMAGE_FILTER = [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
 
 export type RosterSaveState = 'idle' | 'saving' | 'saved' | 'error'
+
+interface GeneratedBase {
+  text: string
+  prefix: string
+  suffix: string
+  roles: RoleItem[]
+}
 
 export const useRosterStore = defineStore('roster', () => {
   const prefix = ref(ROSTER_DEFAULT_PREFIX)
@@ -22,12 +45,16 @@ export const useRosterStore = defineStore('roster', () => {
   const loading = ref(false)
   const saveState = ref<RosterSaveState>('idle')
 
+  const layout = ref<CollageLayoutConfig>({ ...DEFAULT_COLLAGE_LAYOUT })
+
   const inputText = ref('')
   const result = ref<RosterGenerateResult | null>(null)
   const generating = ref(false)
   const error = ref<string | null>(null)
   const copied = ref(false)
 
+  let generatedBase: GeneratedBase | null = null
+  let requestSeq = 0
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
   function snapshot(): RosterBook {
@@ -35,6 +62,15 @@ export const useRosterStore = defineStore('roster', () => {
       prefix: prefix.value,
       suffix: suffix.value,
       roles: roles.value.map((r) => ({ ...r })),
+    }
+  }
+
+  function cloneBase(base: GeneratedBase): GeneratedBase {
+    return {
+      text: base.text,
+      prefix: base.prefix,
+      suffix: base.suffix,
+      roles: base.roles.map((r) => ({ ...r })),
     }
   }
 
@@ -140,32 +176,66 @@ export const useRosterStore = defineStore('roster', () => {
     }
   }
 
+  /** 把透明底拼图交给合成引擎：背景、水印与输出设置都在同一个结果上生效 */
+  function syncComposite(res: RosterGenerateResult) {
+    const composite = useCompositeStore()
+    composite.config.layout = {
+      columns: 1,
+      gap: 0,
+      padding: 0,
+      fit: 'stretch',
+      cellSize: { width: res.width, height: res.height },
+    }
+    composite.config.inputs = [res.imagePath]
+  }
+
+  async function runGenerate(base: GeneratedBase, commitBase: boolean): Promise<void> {
+    const seq = ++requestSeq
+    generating.value = true
+    error.value = null
+    try {
+      const input: RosterGenerateInput = {
+        ...cloneBase(base),
+        layout: { ...layout.value },
+      }
+      const res = await invoke<RosterGenerateResult>('generate_roster', { input })
+      if (seq !== requestSeq) return
+      result.value = res
+      if (commitBase) generatedBase = cloneBase(base)
+      syncComposite(res)
+    } catch (e) {
+      if (seq !== requestSeq) return
+      const msg = normalizeCompositeError(e).message
+      error.value = msg
+      useUiStore().notify(`${commitBase ? '生成' : '更新'}失败：${msg}`, 'error')
+    } finally {
+      if (seq === requestSeq) generating.value = false
+    }
+  }
+
   async function generate() {
-    const ui = useUiStore()
     if (generating.value) return
     if (!inputText.value.trim()) {
       error.value = '请输入中文名称（用 + 或逗号分隔）'
-      ui.notify(error.value, 'error')
+      useUiStore().notify(error.value, 'error')
       return
     }
-    error.value = null
-    generating.value = true
     flushPersist()
-    try {
-      const input: RosterGenerateInput = {
+    await runGenerate(
+      {
         text: inputText.value,
         prefix: prefix.value,
         suffix: suffix.value,
-        roles: roles.value.map((r) => ({ ...r })),
-      }
-      result.value = await invoke<RosterGenerateResult>('generate_roster', { input })
-    } catch (e) {
-      const msg = normalizeCompositeError(e).message
-      error.value = msg
-      ui.notify(`生成失败：${msg}`, 'error')
-    } finally {
-      generating.value = false
-    }
+        roles: roles.value,
+      },
+      true,
+    )
+  }
+
+  /** 布局调整后，基于上一次生成的名单与角色重绘预览 */
+  async function refreshCollage() {
+    if (!generatedBase || generating.value) return
+    await runGenerate(generatedBase, false)
   }
 
   async function copyEnglish() {
@@ -189,24 +259,6 @@ export const useRosterStore = defineStore('roster', () => {
     }, 1500)
   }
 
-  async function exportImage() {
-    const current = result.value
-    if (!current) return
-    const ui = useUiStore()
-    try {
-      const dest = await save({
-        title: '保存拼图',
-        defaultPath: 'roster-1200x1200.jpg',
-        filters: [{ name: 'JPEG 图片', extensions: ['jpg', 'jpeg'] }],
-      })
-      if (!dest) return
-      await invoke('export_roster_image', { sourcePath: current.imagePath, destPath: dest })
-      ui.notify(`已保存 ${dest.split(/[\\/]/).pop() ?? dest}`, 'success')
-    } catch (e) {
-      ui.notify(`保存失败：${normalizeCompositeError(e).message}`, 'error')
-    }
-  }
-
   function resetDefaults() {
     prefix.value = ROSTER_DEFAULT_PREFIX
     suffix.value = ROSTER_DEFAULT_SUFFIX
@@ -220,6 +272,7 @@ export const useRosterStore = defineStore('roster', () => {
     loaded,
     loading,
     saveState,
+    layout,
     inputText,
     result,
     generating,
@@ -234,8 +287,8 @@ export const useRosterStore = defineStore('roster', () => {
     setPhoto,
     pickPhoto,
     generate,
+    refreshCollage,
     copyEnglish,
-    exportImage,
     resetDefaults,
   }
 })
