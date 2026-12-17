@@ -1,11 +1,14 @@
-use base64::Engine;
-use tauri::ipc::Channel;
-use tauri::State;
+use std::path::PathBuf;
 
-use xiaotools_core::contract::{CompositeConfig, CompositeResult, ProgressEvent};
+use tauri::ipc::Channel;
+use tauri::{Emitter, Manager, State};
+
+use xiaotools_core::contract::{
+    CaptureOverlayContext, CompositeConfig, CompositeResult, ProgressEvent,
+};
 use xiaotools_core::error::CompositeError;
 
-use crate::state::JobRegistry;
+use crate::state::{CaptureOverlayState, JobRegistry};
 
 /// 多图合成（预览与导出共用）。所有 CPU/IO 密集工作都在阻塞线程池中执行。
 #[tauri::command]
@@ -42,23 +45,138 @@ pub async fn cancel_composite(
     Ok(())
 }
 
-/// 保存 Snapora 输出的 PNG 到 capture-tmp，并同步写入系统剪贴板，返回保存路径。
+/// 捕获主显示器并写入 PNG 临时文件，返回文件路径。
 #[tauri::command]
-pub async fn save_capture_image(png_base64: String) -> Result<String, CompositeError> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(png_base64.as_bytes())
-        .map_err(|e| CompositeError::decode_failed(format!("capture png base64: {e}")))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        tauri_plugin_snapora::output::copy_png_to_clipboard(&bytes)
-            .map_err(|e| CompositeError::io(format!("copy capture to clipboard: {e}")))?;
-        let dir = xiaotools_core::app_data_root().join("capture-tmp");
-        std::fs::create_dir_all(&dir).map_err(|e| CompositeError::io(e.to_string()))?;
-        let path = dir.join(format!("{}.png", uuid::Uuid::new_v4()));
-        std::fs::write(&path, &bytes).map_err(|e| CompositeError::io(e.to_string()))?;
-        Ok(path.to_string_lossy().into_owned())
+pub async fn capture_screen(
+    _on_progress: Channel<ProgressEvent>,
+) -> Result<String, CompositeError> {
+    tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_primary)
+        .await
+        .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+/// 截取主显示器并打开全屏框选窗口；框选完成后由 crop_capture_selection 输出裁剪结果。
+#[tauri::command]
+pub async fn start_capture_selection(
+    app: tauri::AppHandle,
+    overlay: State<'_, CaptureOverlayState>,
+) -> Result<(), CompositeError> {
+    if app.get_webview_window("capture-overlay").is_some() {
+        return Err(CompositeError::invalid_input(
+            "capture selection already active",
+        ));
+    }
+    let context =
+        tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_overlay_context)
+            .await
+            .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    let monitor_x = context.monitor_x;
+    let monitor_y = context.monitor_y;
+    let monitor_width = context.monitor_width;
+    let monitor_height = context.monitor_height;
+    overlay.set(context)?;
+
+    let window = tauri::WebviewWindowBuilder::new(
+        &app,
+        "capture-overlay",
+        tauri::WebviewUrl::App(PathBuf::from("index.html?captureOverlay=1")),
+    )
+    .title("框选截图")
+    .decorations(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .shadow(false)
+    .background_color(tauri::window::Color(12, 14, 21, 255))
+    .visible(false)
+    .build()
+    .map_err(|e| CompositeError::io(format!("create capture overlay: {e}")))?;
+    window
+        .set_position(tauri::PhysicalPosition::new(monitor_x, monitor_y))
+        .map_err(|e| CompositeError::io(format!("position capture overlay: {e}")))?;
+    window
+        .set_size(tauri::PhysicalSize::new(monitor_width, monitor_height))
+        .map_err(|e| CompositeError::io(format!("size capture overlay: {e}")))?;
+    Ok(())
+}
+
+/// 覆盖层页面完成截图渲染后显示窗口并聚焦，避免先显示空白窗口造成闪动。
+#[tauri::command]
+pub fn show_capture_overlay(app: tauri::AppHandle) -> Result<(), CompositeError> {
+    let window = app
+        .get_webview_window("capture-overlay")
+        .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;
+
+    #[cfg(windows)]
+    {
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+        let hwnd = window
+            .hwnd()
+            .map_err(|e| CompositeError::io(format!("get capture overlay handle: {e}")))?;
+        let disabled: u32 = 1;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                &disabled as *const u32 as *const core::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            )
+        }
+        .map_err(|e| CompositeError::io(format!("disable capture overlay transitions: {e}")))?;
+    }
+
+    window
+        .show()
+        .map_err(|e| CompositeError::io(format!("show capture overlay: {e}")))?;
+    window
+        .set_focus()
+        .map_err(|e| CompositeError::io(format!("focus capture overlay: {e}")))?;
+    Ok(())
+}
+
+/// 读取当前框选窗口对应的截图、目标显示器与窗口列表。
+#[tauri::command]
+pub fn get_capture_overlay_context(
+    overlay: State<'_, CaptureOverlayState>,
+) -> Result<CaptureOverlayContext, CompositeError> {
+    overlay.get()
+}
+
+/// 按框选矩形（整屏截图像素坐标）裁剪并保存 PNG，同时通知主窗口记录截图。
+#[tauri::command]
+pub async fn crop_capture_selection(
+    app: tauri::AppHandle,
+    overlay: State<'_, CaptureOverlayState>,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> Result<String, CompositeError> {
+    let source = PathBuf::from(overlay.get()?.source_path);
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::capture::crop_capture(&source, x, y, width, height)
     })
     .await
-    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    overlay.clear()?;
+    app.emit("capture-region-complete", out.clone())
+        .map_err(|e| CompositeError::io(format!("emit capture region: {e}")))?;
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn close_capture_overlay(
+    app: tauri::AppHandle,
+    overlay: State<'_, CaptureOverlayState>,
+) -> Result<(), CompositeError> {
+    overlay.clear()?;
+    let window = app
+        .get_webview_window("capture-overlay")
+        .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;
+    window
+        .close()
+        .map_err(|e| CompositeError::io(format!("close capture overlay: {e}")))?;
+    Ok(())
 }
 
 /// 读取角色库（roster.json），不存在时返回默认前后缀与空列表。

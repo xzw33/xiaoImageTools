@@ -8,13 +8,9 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "tauri": "tauri",
-    "postinstall": "open-snapora-tauri sync public/overlay",
-    "predev": "open-snapora-tauri sync public/overlay",
-    "prebuild": "open-snapora-tauri sync public/overlay"
+    "tauri": "tauri"
   },
   "dependencies": {
-    "@open-snapora/tauri": "1.0.7",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-global-shortcut": "^2",

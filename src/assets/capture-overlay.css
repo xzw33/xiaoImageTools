@@ -1,0 +1,233 @@
+/* ============================================================
+   全屏框选截图覆盖层
+   ============================================================ */
+
+html.capture-overlay-mode,
+html.capture-overlay-mode body,
+html.capture-overlay-mode #app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.capture-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  user-select: none;
+  background: #000;
+  color: #fff;
+  font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.capture-overlay-stage {
+  position: absolute;
+  inset: 0;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.capture-overlay-stage.is-entering {
+  animation: capture-converge 280ms cubic-bezier(0.2, 0.78, 0.2, 1) both;
+  animation-play-state: paused;
+}
+
+.capture-overlay-stage.is-playing {
+  animation: capture-converge 280ms cubic-bezier(0.2, 0.78, 0.2, 1) both;
+  animation-play-state: running;
+}
+
+@keyframes capture-converge {
+  0% {
+    transform: scale(1.07);
+    opacity: 0.65;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-overlay-stage.is-entering,
+  .capture-overlay-stage.is-playing {
+    animation: none;
+  }
+}
+
+.capture-overlay-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.capture-overlay-drag {
+  position: absolute;
+  border: 1.5px solid #9a8cff;
+  background: transparent;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
+.capture-overlay-handle {
+  position: absolute;
+  z-index: 2;
+  border-radius: 999px;
+  background: #9a8cff;
+  box-shadow: 0 0 0 1px rgba(12, 14, 21, 0.65);
+}
+
+.capture-overlay-handle.left,
+.capture-overlay-handle.right {
+  top: 50%;
+  width: 3px;
+  height: 26px;
+  transform: translateY(-50%);
+}
+
+.capture-overlay-handle.left {
+  left: -1.5px;
+}
+
+.capture-overlay-handle.right {
+  right: -1.5px;
+}
+
+.capture-overlay-handle.top,
+.capture-overlay-handle.bottom {
+  left: 50%;
+  width: 26px;
+  height: 3px;
+  transform: translateX(-50%);
+}
+
+.capture-overlay-handle.top {
+  top: -1.5px;
+}
+
+.capture-overlay-handle.bottom {
+  bottom: -1.5px;
+}
+
+.capture-overlay-hint {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(12, 14, 21, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.capture-overlay-toolbar {
+  position: absolute;
+  z-index: 3;
+  transform: translate(calc(-100% - 8px), calc(-100% - 8px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 12px;
+  background: rgba(12, 14, 21, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.capture-overlay-meta {
+  margin-right: 4px;
+  font-size: 12px;
+  color: #c7cbe0;
+  font-variant-numeric: tabular-nums;
+}
+
+.capture-overlay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.capture-overlay-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.capture-overlay-btn.primary {
+  border-color: #6c5ce7;
+  background: #6c5ce7;
+}
+
+.capture-overlay-btn.primary:hover:not(:disabled) {
+  background: #7d6ff0;
+}
+
+.capture-overlay-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.capture-overlay-btn kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.capture-overlay-message,
+.capture-overlay-error {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: rgba(12, 14, 21, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  text-align: center;
+}
+
+.capture-overlay-error p {
+  margin: 0;
+  line-height: 1.55;
+}
