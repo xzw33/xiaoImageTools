@@ -429,6 +429,11 @@ kbd {
 
 /* ---------- 顶栏 ---------- */
 
+[data-theme='light'] .app-topbar {
+  background: transparent;
+  backdrop-filter: none;
+}
+
 .app-topbar {
   height: var(--topbar-h);
   flex: 0 0 var(--topbar-h);

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use image::{ImageFormat, RgbaImage};
 use uuid::Uuid;
@@ -24,12 +24,57 @@ pub fn capture_primary() -> Result<String, CompositeError> {
 }
 
 fn write_png(img: RgbaImage) -> Result<String, CompositeError> {
-    let dir = capture_tmp_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| CompositeError::io(e.to_string()))?;
+    write_png_in(&capture_tmp_dir(), img)
+}
+
+fn write_png_in(dir: &Path, img: RgbaImage) -> Result<String, CompositeError> {
+    std::fs::create_dir_all(dir).map_err(|e| CompositeError::io(e.to_string()))?;
     let path = dir.join(format!("{}.png", Uuid::new_v4()));
     img.save_with_format(&path, ImageFormat::Png)
         .map_err(|e| CompositeError::io(format!("save capture: {e}")))?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// 按屏幕像素矩形裁剪整屏截图并写入 PNG 临时文件，返回裁剪结果路径。
+pub fn crop_capture(
+    source: &Path,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> Result<String, CompositeError> {
+    crop_capture_in(&capture_tmp_dir(), source, x, y, width, height)
+}
+
+pub fn crop_capture_in(
+    dir: &Path,
+    source: &Path,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> Result<String, CompositeError> {
+    if !source.is_file() {
+        return Err(CompositeError::input_not_found(source.display().to_string()));
+    }
+    if width == 0 || height == 0 {
+        return Err(CompositeError::invalid_input(
+            "crop width and height must be > 0",
+        ));
+    }
+    let img = image::open(source)
+        .map_err(|e| CompositeError::decode_failed(format!("{}: {e}", source.display())))?
+        .to_rgba8();
+    let (img_w, img_h) = (img.width(), img.height());
+    let right = x as u64 + width as u64;
+    let bottom = y as u64 + height as u64;
+    if x >= img_w || y >= img_h || right > img_w as u64 || bottom > img_h as u64 {
+        return Err(CompositeError::invalid_input(
+            "crop rectangle is outside capture bounds",
+        ));
+    }
+    let cropped = image::imageops::crop_imm(&img, x, y, width, height).to_image();
+    write_png_in(dir, cropped)
 }
 
 fn capture_with_xcap() -> Result<RgbaImage, CompositeError> {
@@ -60,6 +105,40 @@ mod tests {
         let dir = capture_tmp_dir();
         assert!(dir.ends_with("capture-tmp"));
         assert_eq!(dir.parent(), Some(crate::app_data_root().as_path()));
+    }
+
+    #[test]
+    fn crop_capture_crops_region_and_validates_bounds() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("full.png");
+        let mut img = RgbaImage::from_pixel(40, 30, image::Rgba([10, 20, 30, 255]));
+        for y in 10..20 {
+            for x in 5..15 {
+                img.put_pixel(x, y, image::Rgba([200, 100, 50, 255]));
+            }
+        }
+        img.save_with_format(&source, ImageFormat::Png).unwrap();
+
+        let out = crop_capture_in(dir.path(), &source, 5, 10, 10, 10).unwrap();
+        let out_path = Path::new(&out);
+        assert_eq!(out_path.parent(), Some(dir.path()));
+        assert!(out_path.is_file());
+        let cropped = image::open(out_path).unwrap().to_rgba8();
+        assert_eq!((cropped.width(), cropped.height()), (10, 10));
+        assert_eq!(cropped.get_pixel(0, 0).0, [200, 100, 50, 255]);
+
+        assert!(matches!(
+            crop_capture_in(dir.path(), &source, 35, 0, 10, 10).unwrap_err(),
+            CompositeError::InvalidInput { .. }
+        ));
+        assert!(matches!(
+            crop_capture_in(dir.path(), &source, 0, 0, 0, 10).unwrap_err(),
+            CompositeError::InvalidInput { .. }
+        ));
+        assert!(matches!(
+            crop_capture_in(dir.path(), &dir.path().join("missing.png"), 0, 0, 5, 5).unwrap_err(),
+            CompositeError::InputNotFound { .. }
+        ));
     }
 }
 

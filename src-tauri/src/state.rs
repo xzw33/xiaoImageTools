@@ -1,7 +1,9 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tokio_util::sync::CancellationToken;
+use xiaotools_core::error::CompositeError;
 
 /// 活跃任务注册表：jobId -> CancellationToken。
 #[derive(Default)]
@@ -38,6 +40,36 @@ impl JobRegistry {
     #[cfg(test)]
     pub fn active_count(&self) -> usize {
         self.jobs.lock().map(|j| j.len()).unwrap_or(0)
+    }
+}
+
+/// 当前框选截图对应的整屏截图路径（供 overlay 窗口读取与裁剪）。
+#[derive(Default)]
+pub struct CaptureOverlayState {
+    source: Mutex<Option<PathBuf>>,
+}
+
+impl CaptureOverlayState {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Option<PathBuf>>, CompositeError> {
+        self.source
+            .lock()
+            .map_err(|e| CompositeError::io(format!("capture state lock: {e}")))
+    }
+
+    pub fn set(&self, path: PathBuf) -> Result<(), CompositeError> {
+        *self.lock()? = Some(path);
+        Ok(())
+    }
+
+    pub fn get(&self) -> Result<PathBuf, CompositeError> {
+        self.lock()?
+            .clone()
+            .ok_or_else(|| CompositeError::io("no active capture selection"))
+    }
+
+    pub fn clear(&self) -> Result<(), CompositeError> {
+        *self.lock()? = None;
+        Ok(())
     }
 }
 

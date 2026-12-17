@@ -52,7 +52,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `contract.rs`：全部 IPC 数据契约（`CompositeConfig`、`ProgressEvent`、`RosterBook` 等）。
 - `error.rs`：`CompositeError`（`#[serde(tag = "kind", rename_all = "camelCase")]`）。
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
-- `capture.rs`：`xcap` 截图，GDI BitBlt 回退。
+- `capture.rs`：`xcap` 截图、GDI BitBlt 回退，按像素矩形裁剪框选截图并写入 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
@@ -63,7 +63,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `state.rs`：`JobRegistry`（`jobId` → `CancellationToken`）。
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
-- 窗口外观由 `sync_window_chrome` 同步 DWM 标题栏颜色，颜色必须与 `src/assets/main.css` 的深浅主题背景令牌一致。
+- 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
+- 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记。
 
 ### src（Vue 前端）
 

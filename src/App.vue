@@ -6,7 +6,7 @@ import AppTopbar from '@/features/layout/AppTopbar.vue'
 import RightPanel from '@/features/layout/RightPanel.vue'
 import ToastHost from '@/features/layout/ToastHost.vue'
 import UpdateDialog from '@/features/updater/UpdateDialog.vue'
-import { setupGlobalShortcut } from '@/features/capture/useCapture'
+import { setupCaptureEvents, setupGlobalShortcut } from '@/features/capture/useCapture'
 import { setupCompositeWatcher } from '@/features/composite/useComposite'
 import { setupRosterLayoutWatcher } from '@/features/roster/useRoster'
 import { getNavItem } from '@/nav'
@@ -21,6 +21,7 @@ setupCompositeWatcher()
 setupRosterLayoutWatcher()
 
 onMounted(() => {
+  void setupCaptureEvents()
   void setupGlobalShortcut()
   updateStore.startAutoCheck()
 })

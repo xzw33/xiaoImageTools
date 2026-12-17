@@ -4,7 +4,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { DEFAULT_SHORTCUT_LABEL, useCaptureStore } from '@/stores/capture'
 import { revealOutput } from '@/features/composite/useComposite'
-import { captureAndSave } from './useCapture'
+import { captureAndSave, captureRegion } from './useCapture'
 
 const capture = useCaptureStore()
 </script>
@@ -20,12 +20,15 @@ const capture = useCaptureStore()
       </div>
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
-        <h2>一键截取当前屏幕</h2>
-        <p>使用 Windows Graphics Capture 捕获主显示器，失败时自动回退 GDI BitBlt。截图保存为 PNG，可在下方记录中定位文件。</p>
+        <h2>框选截取当前屏幕</h2>
+        <p>使用 Windows Graphics Capture 捕获主显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后拖动鼠标选择区域，Enter 确认、Esc 取消；也可直接全屏截图。</p>
         <div class="capture-hero-actions">
-          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureAndSave">
+          <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureRegion">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />
-            {{ capture.capturing ? '正在截取…' : '立即截图' }}
+            {{ capture.capturing ? '正在准备…' : '框选截图' }}
+          </button>
+          <button type="button" class="btn btn-secondary btn-lg" :disabled="capture.capturing" @click="captureAndSave">
+            <AppIcon name="monitor" :size="18" />全屏截图
           </button>
           <span class="capture-shortcut">
             <kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>A</kbd>
@@ -47,7 +50,7 @@ const capture = useCaptureStore()
       </div>
 
       <div v-if="capture.recent.length === 0" class="page-empty">
-        <EmptyState icon="monitor" title="暂无截图" description="点击上方“立即截图”或按快捷键即可开始。" />
+        <EmptyState icon="monitor" title="暂无截图" description="点击上方“框选截图”或按快捷键即可开始，拖动鼠标选择截取区域。" />
       </div>
       <div v-else class="capture-grid">
         <article v-for="path in capture.recent" :key="path" class="capture-card">
