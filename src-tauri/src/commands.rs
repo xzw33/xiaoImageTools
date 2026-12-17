@@ -106,25 +106,6 @@ pub fn show_capture_overlay(app: tauri::AppHandle) -> Result<(), CompositeError>
     let window = app
         .get_webview_window("capture-overlay")
         .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;
-
-    #[cfg(windows)]
-    {
-        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
-        let hwnd = window
-            .hwnd()
-            .map_err(|e| CompositeError::io(format!("get capture overlay handle: {e}")))?;
-        let disabled: u32 = 1;
-        unsafe {
-            DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_TRANSITIONS_FORCEDISABLED,
-                &disabled as *const u32 as *const core::ffi::c_void,
-                std::mem::size_of::<u32>() as u32,
-            )
-        }
-        .map_err(|e| CompositeError::io(format!("disable capture overlay transitions: {e}")))?;
-    }
-
     window
         .show()
         .map_err(|e| CompositeError::io(format!("show capture overlay: {e}")))?;
