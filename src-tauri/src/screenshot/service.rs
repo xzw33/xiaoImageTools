@@ -137,7 +137,7 @@ impl ScreenshotService {
 
         let result = (|| -> Result<Option<String>, ShotError> {
             let frame = capture::capture_monitor_under_cursor()?;
-            let selection = overlay::select_region(&frame.monitor, &frame.image)?;
+            let selection = overlay::select_region(&frame.monitor, &frame.image, &frame.windows)?;
             match selection {
                 Some(rect) => {
                     let path =
