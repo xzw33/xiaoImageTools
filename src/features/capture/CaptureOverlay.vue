@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { normalizeCompositeError } from '@/lib/types'
 import type { CaptureOverlayContext, ScreenRect } from '@/lib/types'
@@ -23,14 +23,17 @@ const sourceUrl = ref<string | null>(null)
 const selection = ref<Selection | null>(null)
 const locked = ref(false)
 const dragging = ref(false)
-const dragMode = ref<'pending' | 'manual' | 'edge' | null>(null)
+const dragMode = ref<'pending' | 'manual' | 'edge' | 'move' | null>(null)
 const activeEdge = ref<Edge | null>(null)
 const hoverEdge = ref<Edge | null>(null)
+const hoverInside = ref(false)
 const submitting = ref(false)
 const error = ref<string | null>(null)
 let dragOrigin = { x: 0, y: 0 }
 let clickCandidate: Selection | null = null
 let resizeInitial: Selection | null = null
+let moveInitial: Selection | null = null
+let revealed = false
 
 const imageWidth = computed(() => context.value?.imageWidth ?? 0)
 const imageHeight = computed(() => context.value?.imageHeight ?? 0)
@@ -61,9 +64,11 @@ const toolbarStyle = computed(() => {
 })
 
 const cursorStyle = computed(() => {
+  if (dragging.value && dragMode.value === 'move') return 'grabbing'
   const edge = activeEdge.value ?? hoverEdge.value
   if (edge === 'left' || edge === 'right') return 'ew-resize'
   if (edge === 'top' || edge === 'bottom') return 'ns-resize'
+  if (locked.value && hoverInside.value) return 'move'
   return 'crosshair'
 })
 
@@ -197,7 +202,18 @@ function onPointerDown(event: PointerEvent) {
   }
 
   if (locked.value) {
-    if (pointInsideSelection(point)) return
+    if (pointInsideSelection(point)) {
+      dragging.value = true
+      dragMode.value = 'move'
+      dragOrigin = point
+      moveInitial = selection.value ? { ...selection.value } : null
+      activeEdge.value = null
+      hoverEdge.value = null
+      hoverInside.value = true
+      rootEl.value?.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      return
+    }
     locked.value = false
   }
 
@@ -208,6 +224,7 @@ function onPointerDown(event: PointerEvent) {
   dragOrigin = point
   activeEdge.value = null
   hoverEdge.value = null
+  hoverInside.value = false
   rootEl.value?.setPointerCapture(event.pointerId)
   event.preventDefault()
 }
@@ -221,9 +238,21 @@ function onPointerMove(event: PointerEvent) {
         selection.value = selectionAtPoint(point)
       }
       hoverEdge.value = null
+      hoverInside.value = false
     } else {
       hoverEdge.value = detectEdge(point)
+      hoverInside.value = !hoverEdge.value && pointInsideSelection(point)
     }
+    return
+  }
+
+  if (dragMode.value === 'move' && moveInitial) {
+    const root = rootMetrics()
+    const maxX = Math.max(0, root.width - moveInitial.width)
+    const maxY = Math.max(0, root.height - moveInitial.height)
+    const x = Math.min(maxX, Math.max(0, moveInitial.x + point.x - dragOrigin.x))
+    const y = Math.min(maxY, Math.max(0, moveInitial.y + point.y - dragOrigin.y))
+    selection.value = { x, y, width: moveInitial.width, height: moveInitial.height }
     return
   }
 
@@ -279,10 +308,22 @@ function onPointerUp(event: PointerEvent) {
     rootEl.value.releasePointerCapture(event.pointerId)
   }
 
+  if (mode === 'move') {
+    moveInitial = null
+    activeEdge.value = null
+    locked.value = true
+    const point = localPoint(event)
+    hoverEdge.value = detectEdge(point)
+    hoverInside.value = !hoverEdge.value && pointInsideSelection(point)
+    return
+  }
+
   if (mode === 'edge') {
     activeEdge.value = null
     resizeInitial = null
-    hoverEdge.value = detectEdge(localPoint(event))
+    const point = localPoint(event)
+    hoverEdge.value = detectEdge(point)
+    hoverInside.value = !hoverEdge.value && pointInsideSelection(point)
     locked.value = true
     return
   }
@@ -295,7 +336,9 @@ function onPointerUp(event: PointerEvent) {
     locked.value = true
     clickCandidate = null
     resizeInitial = null
+    moveInitial = null
     activeEdge.value = null
+    hoverInside.value = false
     return
   }
 
@@ -303,10 +346,31 @@ function onPointerUp(event: PointerEvent) {
   selection.value = sel
   locked.value = true
   clickCandidate = null
+  hoverInside.value = true
+}
+
+function revealOverlay() {
+  if (revealed) return
+  revealed = true
+  void nextTick()
+    .then(() => invoke('show_capture_overlay'))
+    .then(() => {
+      if (context.value && !locked.value) {
+        selection.value = physicalToCss(context.value.initialRect)
+      }
+    })
+    .catch((e) => {
+      error.value = normalizeCompositeError(e).message
+    })
+}
+
+function onImageLoad() {
+  revealOverlay()
 }
 
 function onImageError() {
   error.value = '无法加载屏幕截图'
+  revealOverlay()
 }
 
 async function cancel() {
@@ -351,6 +415,7 @@ onMounted(async () => {
     selection.value = physicalToCss(ctx.initialRect)
   } catch (e) {
     error.value = normalizeCompositeError(e).message
+    revealOverlay()
   }
 })
 
@@ -375,6 +440,7 @@ onBeforeUnmount(() => {
       :src="sourceUrl"
       alt=""
       draggable="false"
+      @load="onImageLoad"
       @error="onImageError"
     />
 
@@ -388,7 +454,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="sourceUrl && !locked" class="capture-overlay-hint">
-      移动鼠标选择应用窗口 · 按住拖动框选区域 · Esc 取消
+      移动鼠标选择应用窗口 · 单击选中 · 按住拖动框选区域 · Esc 取消
     </div>
 
     <div

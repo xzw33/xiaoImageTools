@@ -87,6 +87,7 @@ pub async fn start_capture_selection(
     .skip_taskbar(true)
     .resizable(false)
     .shadow(false)
+    .background_color(tauri::window::Color(12, 14, 21, 255))
     .visible(false)
     .build()
     .map_err(|e| CompositeError::io(format!("create capture overlay: {e}")))?;
@@ -96,6 +97,15 @@ pub async fn start_capture_selection(
     window
         .set_size(tauri::PhysicalSize::new(monitor_width, monitor_height))
         .map_err(|e| CompositeError::io(format!("size capture overlay: {e}")))?;
+    Ok(())
+}
+
+/// 覆盖层页面完成截图渲染后显示窗口并聚焦，避免先显示空白窗口造成闪动。
+#[tauri::command]
+pub fn show_capture_overlay(app: tauri::AppHandle) -> Result<(), CompositeError> {
+    let window = app
+        .get_webview_window("capture-overlay")
+        .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;
     window
         .show()
         .map_err(|e| CompositeError::io(format!("show capture overlay: {e}")))?;

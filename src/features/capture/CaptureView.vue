@@ -21,7 +21,7 @@ const capture = useCaptureStore()
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
         <h2>框选截取当前屏幕</h2>
-        <p>使用 Windows Graphics Capture 捕获鼠标所在显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后移动鼠标可选择应用窗口，按住拖动可手动框选，拖动选区四条边可调整大小；Enter 确认、Esc 取消。</p>
+        <p>使用 Windows Graphics Capture 捕获鼠标所在显示器，失败时自动回退 GDI BitBlt。点击“框选截图”后移动鼠标可选择应用窗口，按住拖动可手动框选，点住选区内部可拖动移动，拖动四条边可调整大小；Enter 确认、Esc 取消。</p>
         <div class="capture-hero-actions">
           <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureRegion">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />

@@ -18,6 +18,7 @@ pub fn run() {
             commands::capture_screen,
             commands::start_capture_selection,
             commands::get_capture_overlay_context,
+            commands::show_capture_overlay,
             commands::crop_capture_selection,
             commands::close_capture_overlay,
             commands::sync_window_chrome,

@@ -10,7 +10,7 @@ const capture = useCaptureStore()
 <template>
   <div class="panel-sections">
     <SectionCard title="截图选项" icon="camera">
-      <p class="field-hint">点击“框选截图”后：移动鼠标选择应用窗口，单击确认当前应用；按住拖动可手动框选，拖动选区四条边可调整大小；Enter 确认、Esc 取消。截图保存到 capture-tmp 并记录在“最近截图”中。</p>
+      <p class="field-hint">点击“框选截图”后：移动鼠标选择应用窗口，单击确认当前应用；按住拖动可手动框选，点住选区内部可拖动移动，拖动四条边可调整大小；Enter 确认、Esc 取消。截图保存到 capture-tmp 并记录在“最近截图”中。</p>
       <button type="button" class="btn btn-primary btn-block" :disabled="capture.capturing" @click="captureRegion">
         <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="16" :class="{ spin: capture.capturing }" />
         {{ capture.capturing ? '正在准备…' : '框选截图' }}
