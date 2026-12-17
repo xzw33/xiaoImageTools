@@ -27,6 +27,7 @@ const dragMode = ref<'pending' | 'manual' | 'edge' | 'move' | null>(null)
 const activeEdge = ref<Edge | null>(null)
 const hoverEdge = ref<Edge | null>(null)
 const hoverInside = ref(false)
+const stageState = ref<'primed' | 'playing' | 'done'>('primed')
 const submitting = ref(false)
 const error = ref<string | null>(null)
 let dragOrigin = { x: 0, y: 0 }
@@ -358,9 +359,11 @@ function revealOverlay() {
       if (context.value && !locked.value) {
         selection.value = physicalToCss(context.value.initialRect)
       }
+      stageState.value = 'playing'
     })
     .catch((e) => {
       error.value = normalizeCompositeError(e).message
+      stageState.value = 'done'
     })
 }
 
@@ -434,49 +437,55 @@ onBeforeUnmount(() => {
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
   >
-    <img
-      v-if="sourceUrl"
-      class="capture-overlay-shot"
-      :src="sourceUrl"
-      alt=""
-      draggable="false"
-      @load="onImageLoad"
-      @error="onImageError"
-    />
-
-    <div v-if="!sourceUrl && !error" class="capture-overlay-message">正在准备截图…</div>
-
-    <div v-if="selection" class="capture-overlay-drag" :style="selectionStyle">
-      <span class="capture-overlay-handle left" />
-      <span class="capture-overlay-handle right" />
-      <span class="capture-overlay-handle top" />
-      <span class="capture-overlay-handle bottom" />
-    </div>
-
-    <div v-if="sourceUrl && !locked" class="capture-overlay-hint">
-      移动鼠标选择应用窗口 · 单击选中 · 按住拖动框选区域 · Esc 取消
-    </div>
-
     <div
-      v-if="selection && sourceUrl && hasSelection"
-      class="capture-overlay-toolbar"
-      :style="toolbarStyle"
-      @pointerdown.stop
-      @pointermove.stop
-      @pointerup.stop
+      class="capture-overlay-stage"
+      :class="{ 'is-entering': stageState === 'primed', 'is-playing': stageState === 'playing' }"
+      @animationend="stageState = 'done'"
     >
-      <span class="capture-overlay-meta">{{ pixelSizeLabel || '请框选区域' }}</span>
-      <button type="button" class="capture-overlay-btn" @click="cancel">
-        取消 <kbd>Esc</kbd>
-      </button>
-      <button
-        type="button"
-        class="capture-overlay-btn primary"
-        :disabled="!hasSelection || submitting"
-        @click="confirm"
+      <img
+        v-if="sourceUrl"
+        class="capture-overlay-shot"
+        :src="sourceUrl"
+        alt=""
+        draggable="false"
+        @load="onImageLoad"
+        @error="onImageError"
+      />
+
+      <div v-if="!sourceUrl && !error" class="capture-overlay-message">正在准备截图…</div>
+
+      <div v-if="selection" class="capture-overlay-drag" :style="selectionStyle">
+        <span class="capture-overlay-handle left" />
+        <span class="capture-overlay-handle right" />
+        <span class="capture-overlay-handle top" />
+        <span class="capture-overlay-handle bottom" />
+      </div>
+
+      <div v-if="sourceUrl && !locked" class="capture-overlay-hint">
+        移动鼠标选择应用窗口 · 单击选中 · 按住拖动框选区域 · Esc 取消
+      </div>
+
+      <div
+        v-if="selection && sourceUrl && hasSelection"
+        class="capture-overlay-toolbar"
+        :style="toolbarStyle"
+        @pointerdown.stop
+        @pointermove.stop
+        @pointerup.stop
       >
-        {{ submitting ? '截取中…' : '完成截取' }} <kbd>Enter</kbd>
-      </button>
+        <span class="capture-overlay-meta">{{ pixelSizeLabel || '请框选区域' }}</span>
+        <button type="button" class="capture-overlay-btn" @click="cancel">
+          取消 <kbd>Esc</kbd>
+        </button>
+        <button
+          type="button"
+          class="capture-overlay-btn primary"
+          :disabled="!hasSelection || submitting"
+          @click="confirm"
+        >
+          {{ submitting ? '截取中…' : '完成截取' }} <kbd>Enter</kbd>
+        </button>
+      </div>
     </div>
 
     <div
