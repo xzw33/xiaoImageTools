@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::screenshot::capture;
 use crate::screenshot::output;
 use crate::screenshot::overlay;
+use crate::screenshot::selection::RectPx;
 use crate::screenshot::types::{ShotConfig, ShotError, ShotState};
 
 struct ServiceInner {
@@ -140,8 +141,27 @@ impl ScreenshotService {
             let selection = overlay::select_region(&frame.monitor, &frame.image, &frame.windows)?;
             match selection {
                 Some(rect) => {
-                    let path =
-                        output::save_and_copy(&frame.image, rect, &self.inner.config.output_dir)?;
+                    // 选区正好等于某个应用窗口时，单独捕获该窗口内容，
+                    // 避免把遮挡在它前面的其他窗口一起截进去。
+                    let matched = frame.windows.iter().find(|window| window.rect == rect).copied();
+                    let window_image = matched.and_then(|window| capture::capture_window_by_id(window.id));
+                    let (source, crop_rect) = match window_image {
+                        Some(image) => {
+                            let full = RectPx {
+                                x: 0,
+                                y: 0,
+                                width: image.width() as u32,
+                                height: image.height() as u32,
+                            };
+                            (image, full)
+                        }
+                        None => (frame.image, rect),
+                    };
+                    let path = output::save_and_copy(
+                        &source,
+                        crop_rect,
+                        &self.inner.config.output_dir,
+                    )?;
                     Ok(Some(path))
                 }
                 None => Ok(None),
