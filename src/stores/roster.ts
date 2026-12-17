@@ -18,7 +18,8 @@ export const ROSTER_DEFAULT_PREFIX = 'Asia|Female|level 8|'
 export const ROSTER_DEFAULT_SUFFIX = '+ Random 4 stars | The novice pool has not been moved'
 
 export const DEFAULT_COLLAGE_LAYOUT: CollageLayoutConfig = {
-  mode: 'twoPerRow',
+  mode: 'wrap',
+  columns: 2,
   width: 1200,
   height: 1200,
   gap: 4,

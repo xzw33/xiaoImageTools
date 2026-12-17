@@ -10,7 +10,7 @@ const store = useRosterStore()
 const modeOptions: { label: string; value: CollageLayoutMode; hint: string }[] = [
   { label: '竖向', value: 'vertical', hint: '每行 1 张，向下排列' },
   { label: '横向', value: 'horizontal', hint: '所有图片排成一行' },
-  { label: '两列换行', value: 'twoPerRow', hint: '每行最多 2 张，自动换行' },
+  { label: '换行', value: 'wrap', hint: '按设置的列数自动换行' },
 ]
 
 const fitOptions: { label: string; value: FitMode; hint: string }[] = [
@@ -28,6 +28,17 @@ const fitOptions: { label: string; value: FitMode; hint: string }[] = [
       </div>
       <SegmentedControl v-model="store.layout.mode" :options="modeOptions" />
       <p class="field-hint">{{ modeOptions.find((o) => o.value === store.layout.mode)?.hint }}</p>
+    </div>
+
+    <div v-if="store.layout.mode === 'wrap'" class="field">
+      <div class="field-head">
+        <label class="field-label">每行列数</label>
+        <span class="field-meta">超过列数后换行</span>
+      </div>
+      <div class="input-unit">
+        <input type="number" min="1" max="50" v-model.number="store.layout.columns" />
+        <span>列</span>
+      </div>
     </div>
 
     <div class="field two-col">

@@ -160,10 +160,12 @@ export interface RosterBook {
   roles: RoleItem[]
 }
 
-export type CollageLayoutMode = 'vertical' | 'horizontal' | 'twoPerRow'
+export type CollageLayoutMode = 'vertical' | 'horizontal' | 'wrap'
 
 export interface CollageLayoutConfig {
   mode: CollageLayoutMode
+  /** 换行模式下每行的列数 */
+  columns: number
   width: number
   height: number
   gap: number

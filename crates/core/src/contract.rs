@@ -131,13 +131,15 @@ pub struct RosterBook {
 pub enum CollageLayoutMode {
     Vertical,
     Horizontal,
-    TwoPerRow,
+    Wrap,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollageLayoutConfig {
     pub mode: CollageLayoutMode,
+    /// Wrap 模式下每行的列数（动态设置）
+    pub columns: u32,
     pub width: u32,
     pub height: u32,
     pub gap: u32,

@@ -142,7 +142,8 @@ describe('roster store', () => {
     mockedInvoke.mockResolvedValueOnce(second)
 
     store.inputText = '修改但未生成'
-    store.layout.mode = 'vertical'
+    store.layout.mode = 'wrap'
+    store.layout.columns = 3
     store.layout.width = 800
     store.layout.height = 600
     await store.refreshCollage()
@@ -154,7 +155,8 @@ describe('roster store', () => {
         suffix: ROSTER_DEFAULT_SUFFIX,
         roles: [],
         layout: {
-          mode: 'vertical',
+          mode: 'wrap',
+          columns: 3,
           width: 800,
           height: 600,
           gap: 4,

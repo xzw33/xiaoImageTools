@@ -110,7 +110,7 @@ pub fn axis_layout(total: u32, count: u32, gap: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// 按布局配置把照片拼成透明底图：竖向（每行 1 张）、横向（单行）或每行 2 张自动换行。
+/// 按布局配置把照片拼成透明底图：竖向（每行 1 张）、横向（单行）或按列数自动换行。
 /// 画布尺寸、间距、外边距与适应方式由配置决定；缺失或无法解码的照片留空（透明）。
 pub fn compose_collage(
     photos: &[Option<PathBuf>],
@@ -143,7 +143,14 @@ pub fn compose_collage(
     let cols = match layout.mode {
         CollageLayoutMode::Vertical => 1,
         CollageLayoutMode::Horizontal => count,
-        CollageLayoutMode::TwoPerRow => count.min(2),
+        CollageLayoutMode::Wrap => {
+            if layout.columns == 0 {
+                return Err(CompositeError::layout_invalid(
+                    "collage columns must be > 0",
+                ));
+            }
+            count.min(layout.columns)
+        }
     };
     let rows = count.div_ceil(cols);
     let gap_x_total = layout.gap as u64 * cols.saturating_sub(1) as u64;
@@ -304,6 +311,7 @@ mod tests {
 
     fn layout(
         mode: CollageLayoutMode,
+        columns: u32,
         width: u32,
         height: u32,
         gap: u32,
@@ -312,6 +320,7 @@ mod tests {
     ) -> CollageLayoutConfig {
         CollageLayoutConfig {
             mode,
+            columns,
             width,
             height,
             gap,
@@ -321,7 +330,7 @@ mod tests {
     }
 
     fn square_layout() -> CollageLayoutConfig {
-        layout(CollageLayoutMode::TwoPerRow, 1200, 1200, 4, 0, FitMode::Stretch)
+        layout(CollageLayoutMode::Wrap, 2, 1200, 1200, 4, 0, FitMode::Stretch)
     }
 
 
@@ -385,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn compose_collage_two_per_row_uses_transparent_blank_cells() {
+    fn compose_collage_wrap_with_two_columns_uses_transparent_blank_cells() {
         let dir = tempfile::tempdir().unwrap();
         let red = dir.path().join("red.png");
         let blue = dir.path().join("blue.png");
@@ -421,7 +430,7 @@ mod tests {
         solid_png(&blue, 40, 40, [0, 0, 255, 255]);
 
         // 竖向：单列、自定义 300×600
-        let vertical = layout(CollageLayoutMode::Vertical, 300, 600, 4, 0, FitMode::Stretch);
+        let vertical = layout(CollageLayoutMode::Vertical, 2, 300, 600, 4, 0, FitMode::Stretch);
         let canvas = compose_collage(&[Some(red.clone()), Some(blue.clone())], &vertical).unwrap();
         assert_eq!(canvas.dimensions(), (300, 600));
         let ys = axis_layout(600, 2, 4);
@@ -430,7 +439,7 @@ mod tests {
         assert_eq!(canvas.get_pixel(150, ys[1].0 - 2).0[3], 0);
 
         // 横向：单行、自定义 600×300
-        let horizontal = layout(CollageLayoutMode::Horizontal, 600, 300, 4, 0, FitMode::Stretch);
+        let horizontal = layout(CollageLayoutMode::Horizontal, 2, 600, 300, 4, 0, FitMode::Stretch);
         let canvas = compose_collage(
             &[Some(red.clone()), Some(blue.clone()), Some(red.clone())],
             &horizontal,
@@ -442,8 +451,8 @@ mod tests {
         assert_eq!(canvas.get_pixel(xs[1].0 + xs[1].1 / 2, 150).0, [0, 0, 255, 255]);
         assert_eq!(canvas.get_pixel(xs[2].0 + xs[2].1 / 2, 150).0, [255, 0, 0, 255]);
 
-        // 每行两张换行：3 张 → 2 列 2 行，第 3 张在左下
-        let two = layout(CollageLayoutMode::TwoPerRow, 300, 300, 4, 0, FitMode::Stretch);
+        // 换行：每行两张，3 张 → 2 列 2 行，第 3 张在左下
+        let two = layout(CollageLayoutMode::Wrap, 2, 300, 300, 4, 0, FitMode::Stretch);
         let canvas =
             compose_collage(&[Some(red.clone()), Some(blue), Some(red)], &two).unwrap();
         let xs = axis_layout(300, 2, 4);
@@ -453,27 +462,66 @@ mod tests {
     }
 
     #[test]
+    fn compose_collage_wrap_supports_dynamic_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let red = dir.path().join("red.png");
+        let blue = dir.path().join("blue.png");
+        solid_png(&red, 30, 30, [255, 0, 0, 255]);
+        solid_png(&blue, 30, 30, [0, 0, 255, 255]);
+
+        // 每行 3 列：4 张图排成 3 + 1，第 4 张换到下一行第一列
+        let wrap = layout(CollageLayoutMode::Wrap, 3, 300, 300, 4, 0, FitMode::Stretch);
+        let photos = vec![
+            Some(red.clone()),
+            Some(blue.clone()),
+            Some(red.clone()),
+            Some(blue.clone()),
+        ];
+        let canvas = compose_collage(&photos, &wrap).unwrap();
+        let xs = axis_layout(300, 3, 4);
+        let ys = axis_layout(300, 2, 4);
+        let center = |x: (u32, u32), y: (u32, u32)| (x.0 + x.1 / 2, y.0 + y.1 / 2);
+        let (cx0, cy0) = center(xs[0], ys[0]);
+        let (cx1, cy1) = center(xs[1], ys[0]);
+        let (cx2, cy2) = center(xs[2], ys[0]);
+        let (cx3, cy3) = center(xs[0], ys[1]);
+        let (cx4, cy4) = center(xs[1], ys[1]);
+        assert_eq!(canvas.get_pixel(cx0, cy0).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(cx1, cy1).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(cx2, cy2).0, [255, 0, 0, 255]);
+        assert_eq!(canvas.get_pixel(cx3, cy3).0, [0, 0, 255, 255]);
+        assert_eq!(canvas.get_pixel(cx4, cy4).0[3], 0);
+
+        // 动态列数为 0 属于非法布局
+        let zero_cols = layout(CollageLayoutMode::Wrap, 0, 300, 300, 4, 0, FitMode::Stretch);
+        assert!(matches!(
+            compose_collage(&photos, &zero_cols).unwrap_err(),
+            CompositeError::LayoutInvalid { .. }
+        ));
+    }
+
+    #[test]
     fn compose_collage_padding_and_invalid_layouts() {
         let dir = tempfile::tempdir().unwrap();
         let red = dir.path().join("red.png");
         solid_png(&red, 20, 20, [255, 0, 0, 255]);
-        let padded = layout(CollageLayoutMode::Vertical, 200, 200, 0, 10, FitMode::Stretch);
+        let padded = layout(CollageLayoutMode::Vertical, 2, 200, 200, 0, 10, FitMode::Stretch);
         let canvas = compose_collage(&[Some(red)], &padded).unwrap();
         assert_eq!(canvas.dimensions(), (200, 200));
         assert_eq!(canvas.get_pixel(10, 10).0, [255, 0, 0, 255]);
         assert_eq!(canvas.get_pixel(9, 9).0[3], 0);
 
-        let zero = layout(CollageLayoutMode::Vertical, 0, 100, 0, 0, FitMode::Cover);
+        let zero = layout(CollageLayoutMode::Vertical, 2, 0, 100, 0, 0, FitMode::Cover);
         assert!(matches!(
             compose_collage(&[], &zero).unwrap_err(),
             CompositeError::LayoutInvalid { .. }
         ));
-        let too_much_padding = layout(CollageLayoutMode::Vertical, 200, 200, 0, 100, FitMode::Cover);
+        let too_much_padding = layout(CollageLayoutMode::Vertical, 2, 200, 200, 0, 100, FitMode::Cover);
         assert!(matches!(
             compose_collage(&[], &too_much_padding).unwrap_err(),
             CompositeError::LayoutInvalid { .. }
         ));
-        let too_much_gap = layout(CollageLayoutMode::Horizontal, 300, 100, 200, 0, FitMode::Cover);
+        let too_much_gap = layout(CollageLayoutMode::Horizontal, 2, 300, 100, 200, 0, FitMode::Cover);
         assert!(matches!(
             compose_collage(&[None, None, None], &too_much_gap).unwrap_err(),
             CompositeError::LayoutInvalid { .. }
@@ -633,7 +681,7 @@ mod tests {
         assert!(res.unknown_names.is_empty());
         assert!(Path::new(&res.image_path).is_file());
 
-        input.layout = layout(CollageLayoutMode::Vertical, 400, 600, 0, 0, FitMode::Cover);
+        input.layout = layout(CollageLayoutMode::Vertical, 2, 400, 600, 0, 0, FitMode::Cover);
         let res = generate_in(&root, &input).unwrap();
         assert_eq!((res.width, res.height), (400, 600));
         let img = image::open(&res.image_path).unwrap();
