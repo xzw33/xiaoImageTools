@@ -1,0 +1,179 @@
+export type FitMode = 'contain' | 'cover' | 'stretch'
+
+export interface CellSize {
+  width: number
+  height: number
+}
+
+export interface LayoutConfig {
+  columns: number
+  gap: number
+  padding: number
+  fit: FitMode
+  cellSize?: CellSize
+  targetWidth?: number
+}
+
+export type Background =
+  | { type: 'color'; rgba: [number, number, number, number] }
+  | { type: 'image'; path: string; opacity: number; fit: FitMode }
+  | { type: 'transparent' }
+
+export type Anchor = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'center'
+
+export interface Offset {
+  x: number
+  y: number
+}
+
+export interface Tiling {
+  spacingX: number
+  spacingY: number
+  angle: number
+}
+
+export interface WatermarkConfig {
+  path: string
+  anchor: Anchor
+  offset: Offset
+  /** 水印宽度 / 输出宽度 */
+  scale: number
+  /** 0.0–1.0 */
+  opacity: number
+  tiling?: Tiling
+}
+
+export type OutputFormat = 'png' | 'jpeg' | 'webp'
+
+export interface OutputConfig {
+  format: OutputFormat
+  quality?: number
+  path?: string
+}
+
+export interface CompositeConfig {
+  inputs: string[]
+  layout: LayoutConfig
+  background: Background
+  watermark?: WatermarkConfig
+  output: OutputConfig
+  previewOnly?: boolean
+}
+
+export type PhaseName = 'decoding' | 'compositing' | 'watermarking' | 'encoding'
+
+export type ProgressEvent =
+  | { type: 'started'; totalItems: number; outputWidth: number; outputHeight: number }
+  | { type: 'phase'; phase: PhaseName; current: number; total: number }
+  | { type: 'done'; outputPath: string; width: number; height: number; elapsedMs: number }
+  | { type: 'failed'; message: string }
+
+export interface CompositeResult {
+  outputPath: string
+  width: number
+  height: number
+  elapsedMs: number
+}
+
+export type CompositeErrorKind =
+  | 'inputNotFound'
+  | 'unsupportedFormat'
+  | 'decodeFailed'
+  | 'encodeFailed'
+  | 'layoutInvalid'
+  | 'invalidInput'
+  | 'io'
+  | 'cancelled'
+  | 'unknown'
+
+export interface CompositeError {
+  kind: CompositeErrorKind
+  message: string
+}
+
+export interface Size {
+  width: number
+  height: number
+}
+
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type JobStatus = 'idle' | 'previewing' | 'exporting' | 'error'
+
+export interface ProgressState {
+  phase: PhaseName
+  current: number
+  total: number
+}
+
+export interface HistoryEntry {
+  id: string
+  outputPath: string
+  width: number
+  height: number
+  elapsedMs: number
+  createdAt: number
+  format: OutputFormat
+}
+
+export type ThemePreference = 'dark' | 'light'
+
+export const PHASE_LABELS: Record<PhaseName, string> = {
+  decoding: '解码图片',
+  compositing: '合成网格',
+  watermarking: '叠加水印',
+  encoding: '编码输出',
+}
+
+export function normalizeCompositeError(error: unknown): CompositeError {
+  if (error && typeof error === 'object') {
+    const candidate = error as Partial<CompositeError>
+    if (typeof candidate.message === 'string') {
+      return {
+        kind: candidate.kind ?? 'unknown',
+        message: candidate.message,
+      }
+    }
+  }
+  if (typeof error === 'string') {
+    return { kind: 'unknown', message: error }
+  }
+  return { kind: 'unknown', message: '发生未知错误' }
+}
+// ─────────────── 角色拼图 ───────────────
+
+export interface RoleItem {
+  id: string
+  chinese: string
+  english: string
+  photo: string | null
+}
+
+export interface RosterBook {
+  prefix: string
+  suffix: string
+  roles: RoleItem[]
+}
+
+export interface RosterGenerateInput {
+  text: string
+  prefix: string
+  suffix: string
+  roles: RoleItem[]
+}
+
+export interface RosterGenerateResult {
+  english: string
+  imagePath: string
+  width: number
+  height: number
+  elapsedMs: number
+  matched: number
+  total: number
+  unknownNames: string[]
+}

@@ -1,0 +1,48 @@
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
+import AppSidebar from '@/features/layout/AppSidebar.vue'
+import AppTopbar from '@/features/layout/AppTopbar.vue'
+import RightPanel from '@/features/layout/RightPanel.vue'
+import ToastHost from '@/features/layout/ToastHost.vue'
+import { setupGlobalShortcut } from '@/features/capture/useCapture'
+import { setupCompositeWatcher, setupFileDrop } from '@/features/composite/useComposite'
+import { getNavItem } from '@/nav'
+import { useUiStore } from '@/stores/ui'
+
+const ui = useUiStore()
+const view = computed(() => getNavItem(ui.activeView))
+
+setupCompositeWatcher()
+setupFileDrop()
+
+onMounted(() => {
+  void setupGlobalShortcut()
+})
+</script>
+
+<template>
+  <div class="app-shell">
+    <AppSidebar />
+    <div class="app-main">
+      <AppTopbar />
+      <div class="app-body">
+        <main class="workspace">
+          <component :is="view.main" />
+        </main>
+        <RightPanel v-if="!ui.panelCollapsed" />
+        <button
+          v-else
+          type="button"
+          class="panel-rail"
+          title="展开设置面板"
+          @click="ui.panelCollapsed = false"
+        >
+          <AppIcon name="chevron-left" :size="16" />
+          <span>设置</span>
+        </button>
+      </div>
+    </div>
+    <ToastHost />
+  </div>
+</template>

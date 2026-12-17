@@ -1,0 +1,12 @@
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import App from './App.vue'
+import { useUiStore } from './stores/ui'
+import './assets/main.css'
+import './assets/roster.css'
+
+const pinia = createPinia()
+const app = createApp(App).use(pinia)
+// 挂载前应用已保存的主题并同步原生标题栏，避免首帧闪烁
+useUiStore(pinia).applyTheme()
+app.mount('#app')

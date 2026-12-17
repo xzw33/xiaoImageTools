@@ -1,0 +1,73 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use tokio_util::sync::CancellationToken;
+
+/// 活跃任务注册表：jobId -> CancellationToken。
+#[derive(Default)]
+pub struct JobRegistry {
+    jobs: Mutex<HashMap<String, CancellationToken>>,
+}
+
+impl JobRegistry {
+    /// 注册任务；若同一 jobId 已存在则先取消旧任务。
+    pub fn register(&self, job_id: &str) -> CancellationToken {
+        let token = CancellationToken::new();
+        if let Ok(mut jobs) = self.jobs.lock() {
+            if let Some(old) = jobs.insert(job_id.to_string(), token.clone()) {
+                old.cancel();
+            }
+        }
+        token
+    }
+
+    pub fn cancel(&self, job_id: &str) {
+        if let Ok(jobs) = self.jobs.lock() {
+            if let Some(token) = jobs.get(job_id) {
+                token.cancel();
+            }
+        }
+    }
+
+    pub fn finish(&self, job_id: &str) {
+        if let Ok(mut jobs) = self.jobs.lock() {
+            jobs.remove(job_id);
+        }
+    }
+
+    #[cfg(test)]
+    pub fn active_count(&self) -> usize {
+        self.jobs.lock().map(|j| j.len()).unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn register_cancel_finish_lifecycle() {
+        let registry = JobRegistry::default();
+        let token = registry.register("job-1");
+        assert!(!token.is_cancelled());
+        assert_eq!(registry.active_count(), 1);
+
+        registry.cancel("job-1");
+        assert!(token.is_cancelled());
+
+        registry.finish("job-1");
+        assert_eq!(registry.active_count(), 0);
+        // 已结束任务再取消不报错
+        registry.cancel("job-1");
+    }
+
+    #[test]
+    fn registering_same_id_cancels_previous() {
+        let registry = JobRegistry::default();
+        let first = registry.register("job-1");
+        let second = registry.register("job-1");
+        assert!(first.is_cancelled());
+        assert!(!second.is_cancelled());
+        assert_eq!(registry.active_count(), 1);
+    }
+}

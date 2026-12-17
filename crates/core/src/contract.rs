@@ -1,0 +1,303 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompositeConfig {
+    pub inputs: Vec<PathBuf>,
+    pub layout: LayoutConfig,
+    pub background: Background,
+    pub watermark: Option<WatermarkConfig>,
+    pub output: OutputConfig,
+    /// true 时仅生成低分辨率代理图供预览
+    #[serde(default)]
+    pub preview_only: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutConfig {
+    pub columns: u32,
+    pub gap: u32,
+    pub padding: u32,
+    pub fit: FitMode,
+    pub cell_size: Option<CellSize>,
+    pub target_width: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CellSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FitMode {
+    Contain,
+    Cover,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Background {
+    Color { rgba: [u8; 4] },
+    Image {
+        path: PathBuf,
+        opacity: f32,
+        fit: FitMode,
+    },
+    Transparent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatermarkConfig {
+    pub path: PathBuf,
+    pub anchor: Anchor,
+    pub offset: Offset,
+    /// 水印宽度 / 输出宽度
+    pub scale: f32,
+    /// 0.0–1.0
+    pub opacity: f32,
+    pub tiling: Option<Tiling>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Anchor {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Center,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offset {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tiling {
+    pub spacing_x: u32,
+    pub spacing_y: u32,
+    pub angle: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputConfig {
+    pub format: OutputFormat,
+    pub quality: Option<u8>,
+    pub path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutputFormat {
+    Png,
+    Jpeg,
+    #[serde(rename = "webp")]
+    WebP,
+}
+
+// ─────────────── 角色拼图 ───────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Role {
+    pub id: String,
+    pub chinese: String,
+    pub english: String,
+    pub photo: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterBook {
+    pub prefix: String,
+    pub suffix: String,
+    pub roles: Vec<Role>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterGenerateInput {
+    pub text: String,
+    pub prefix: String,
+    pub suffix: String,
+    pub roles: Vec<Role>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterGenerateResult {
+    pub english: String,
+    pub image_path: String,
+    pub width: u32,
+    pub height: u32,
+    pub elapsed_ms: u64,
+    pub matched: u32,
+    pub total: u32,
+    pub unknown_names: Vec<String>,
+}
+
+// ─────────────── 进度 ───────────────
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProgressEvent {
+    Started {
+        total_items: u32,
+        output_width: u32,
+        output_height: u32,
+    },
+    Phase {
+        phase: Phase,
+        current: u32,
+        total: u32,
+    },
+    Done {
+        output_path: String,
+        width: u32,
+        height: u32,
+        elapsed_ms: u64,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    Decoding,
+    Compositing,
+    Watermarking,
+    Encoding,
+}
+
+// ─────────────── 结果 ───────────────
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompositeResult {
+    pub output_path: String,
+    pub width: u32,
+    pub height: u32,
+    pub elapsed_ms: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_events_serialize_to_camel_case() {
+        let started = serde_json::to_value(ProgressEvent::Started {
+            total_items: 3,
+            output_width: 1200,
+            output_height: 800,
+        })
+        .unwrap();
+        assert_eq!(
+            started,
+            serde_json::json!({
+                "type": "started",
+                "totalItems": 3,
+                "outputWidth": 1200,
+                "outputHeight": 800
+            })
+        );
+
+        let phase = serde_json::to_value(ProgressEvent::Phase {
+            phase: Phase::Watermarking,
+            current: 1,
+            total: 2,
+        })
+        .unwrap();
+        assert_eq!(
+            phase,
+            serde_json::json!({ "type": "phase", "phase": "watermarking", "current": 1, "total": 2 })
+        );
+
+        let done = serde_json::to_value(ProgressEvent::Done {
+            output_path: "a.png".into(),
+            width: 10,
+            height: 20,
+            elapsed_ms: 42,
+        })
+        .unwrap();
+        assert_eq!(
+            done,
+            serde_json::json!({
+                "type": "done",
+                "outputPath": "a.png",
+                "width": 10,
+                "height": 20,
+                "elapsedMs": 42
+            })
+        );
+
+        let failed = serde_json::to_value(ProgressEvent::Failed { message: "boom".into() }).unwrap();
+        assert_eq!(failed, serde_json::json!({ "type": "failed", "message": "boom" }));
+    }
+
+    #[test]
+    fn config_deserializes_from_frontend_camel_case() {
+        let json = serde_json::json!({
+            "inputs": ["C:/img/a.png"],
+            "layout": { "columns": 2, "gap": 8, "padding": 16, "fit": "contain" },
+            "background": { "type": "color", "rgba": [255, 255, 255, 255] },
+            "watermark": {
+                "path": "C:/img/wm.png",
+                "anchor": "bottomRight",
+                "offset": { "x": 10, "y": 20 },
+                "scale": 0.2,
+                "opacity": 0.8,
+                "tiling": { "spacingX": 24, "spacingY": 24, "angle": -15 }
+            },
+            "output": { "format": "webp", "quality": 90 },
+            "previewOnly": true
+        });
+        let config: CompositeConfig = serde_json::from_value(json).unwrap();
+        assert!(config.preview_only);
+        assert_eq!(config.layout.columns, 2);
+        assert_eq!(config.output.format, OutputFormat::WebP);
+        let wm = config.watermark.unwrap();
+        assert_eq!(wm.anchor, Anchor::BottomRight);
+        assert_eq!(wm.offset, Offset { x: 10, y: 20 });
+        assert_eq!(wm.tiling.unwrap().spacing_x, 24);
+        assert!(config.output.path.is_none());
+
+        let jpeg: CompositeConfig = serde_json::from_value(serde_json::json!({
+            "inputs": [],
+            "layout": { "columns": 1, "gap": 0, "padding": 0, "fit": "stretch" },
+            "background": { "type": "image", "path": "bg.png", "opacity": 0.5, "fit": "cover" },
+            "output": { "format": "jpeg" }
+        }))
+        .unwrap();
+        assert_eq!(jpeg.output.format, OutputFormat::Jpeg);
+        assert!(matches!(jpeg.background, Background::Image { .. }));
+    }
+
+    #[test]
+    fn errors_serialize_with_kind_and_message() {
+        let err = crate::error::CompositeError::input_not_found("C:/missing.png");
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            serde_json::json!({ "kind": "inputNotFound", "message": "C:/missing.png" })
+        );
+        let cancelled = crate::error::CompositeError::Cancelled;
+        assert_eq!(
+            serde_json::to_value(&cancelled).unwrap(),
+            serde_json::json!({ "kind": "cancelled" })
+        );
+    }
+}
