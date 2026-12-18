@@ -21,7 +21,7 @@ const capture = useCaptureStore()
       <div class="capture-hero-text">
         <span class="eyebrow">屏幕采集</span>
         <h2>框选截取当前屏幕</h2>
-        <p>抓取鼠标所在显示器的冻结画面并打开原生选区窗口：悬浮可选中应用窗口，单击确认当前应用，拖动可手动框选；选区可整体拖动、拖动四边调整大小，操作按钮在选区内部右下角；Enter/双击确认，Esc/右键取消。</p>
+        <p>抓取鼠标所在显示器的冻结画面并打开原生选区窗口：拖动鼠标框选区域，Enter 或双击确认，Esc 或右键取消；确认后自动写入系统剪贴板并保存到最近截图。</p>
         <div class="capture-hero-actions">
           <button type="button" class="btn btn-primary btn-lg" :disabled="capture.capturing" @click="captureRegion">
             <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="18" :class="{ spin: capture.capturing }" />

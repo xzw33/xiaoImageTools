@@ -63,8 +63,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
 - 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
-- `src-tauri/src/screenshot/`：项目内原生截图模块（`service` 编排、`monitor`/`capture` 冻结目标显示器并枚举可见窗口用于吸附、`overlay` Win32 原生选区窗口、`selection` 归一化、`output` 裁剪/PNG/剪贴板、`platform/windows` 鼠标与 DPI）。不依赖前端页面与业务 store；全局快捷键在 `lib.rs` setup 中由 Rust 注册并直接调用 `ScreenshotService::request_capture`；结果通过 `capture-region-complete` / `capture-region-failed` 事件通知前端。
-- 原生选区交互：未锁定时悬浮选择 Z 序最前的应用窗口（无窗口则全屏）；单击锁定当前应用，拖动手动画矩形；锁定后拖动选区内部可整体移动，拖动四条边可调整大小；选区内部右下角提供“取消/完成”按钮，Enter/双击确认、Esc/右键取消；出现时执行从四周向中心汇聚的缩放动画。
+- `src-tauri/src/screenshot/`：项目内原生截图模块（`service` 编排、`monitor`/`capture` 冻结目标显示器、`overlay` Win32 原生选区窗口、`selection` 归一化、`output` 裁剪/PNG/剪贴板、`platform/windows` 鼠标与 DPI）。不依赖前端页面与业务 store；全局快捷键在 `lib.rs` setup 中由 Rust 注册并直接调用 `ScreenshotService::request_capture`；结果通过 `capture-region-complete` / `capture-region-failed` 事件通知前端。
 - `commands::screenshot`：仅薄封装 `shot_prewarm`、`shot_capture`、`shot_cancel`，图片不经过前端 IPC。
 
 ### src（Vue 前端）

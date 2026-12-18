@@ -7,8 +7,6 @@ use crate::screenshot::types::ShotError;
 pub struct CapturedFrame {
     pub image: RgbaImage,
     pub monitor: MonitorInfo,
-    /// 目标显示器内可见窗口矩形，供选区悬浮吸附使用
-    pub windows: Vec<crate::screenshot::selection::RectPx>,
 }
 
 /// 冻结目标显示器的当前画面（xcap 优先，失败时 GDI 回退）。
@@ -18,12 +16,7 @@ pub fn capture_monitor_under_cursor() -> Result<CapturedFrame, ShotError> {
         Ok(image) => image,
         Err(_) => capture_gdi_monitor(&monitor)?,
     };
-    let windows = monitor::visible_window_regions(&monitor);
-    Ok(CapturedFrame {
-        image,
-        monitor,
-        windows,
-    })
+    Ok(CapturedFrame { image, monitor })
 }
 
 #[cfg(windows)]
