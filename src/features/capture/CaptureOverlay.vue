@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { normalizeCompositeError } from '@/lib/types'
 import type { CaptureOverlayContext, ScreenRect } from '@/lib/types'
 
@@ -34,6 +35,8 @@ let clickCandidate: Selection | null = null
 let resizeInitial: Selection | null = null
 let moveInitial: Selection | null = null
 let revealed = false
+let activatedAt = 0
+let unlistenActivate: (() => void) | null = null
 
 const imageWidth = computed(() => context.value?.imageWidth ?? 0)
 const imageHeight = computed(() => context.value?.imageHeight ?? 0)
@@ -352,12 +355,14 @@ function onPointerUp(event: PointerEvent) {
 function revealOverlay() {
   if (revealed) return
   revealed = true
+  if (activatedAt > 0) console.debug('[capture] img->show start', performance.now() - activatedAt, 'ms')
   void nextTick()
     .then(() => invoke('show_capture_overlay'))
     .then(() => {
       if (context.value && !locked.value) {
         selection.value = physicalToCss(context.value.initialRect)
       }
+      if (activatedAt > 0) console.debug('[capture] activated->shown', performance.now() - activatedAt, 'ms')
     })
     .catch((e) => {
       error.value = normalizeCompositeError(e).message
@@ -365,12 +370,42 @@ function revealOverlay() {
 }
 
 function onImageLoad() {
+  if (activatedAt > 0) console.debug('[capture] activated->img load', performance.now() - activatedAt, 'ms')
   revealOverlay()
 }
 
 function onImageError() {
   error.value = '无法加载屏幕截图'
   revealOverlay()
+}
+
+/** 进入一次截图：重置全部交互状态并拉取最新 context（窗口复用，每次都要清空旧状态） */
+async function activate() {
+  revealed = false
+  activatedAt = performance.now()
+  error.value = null
+  submitting.value = false
+  selection.value = null
+  locked.value = false
+  dragging.value = false
+  dragMode.value = null
+  activeEdge.value = null
+  hoverEdge.value = null
+  hoverInside.value = false
+  clickCandidate = null
+  resizeInitial = null
+  moveInitial = null
+  sourceUrl.value = null
+  await nextTick()
+  try {
+    const ctx = await invoke<CaptureOverlayContext>('get_capture_overlay_context')
+    context.value = ctx
+    sourceUrl.value = convertFileSrc(ctx.sourcePath)
+    selection.value = physicalToCss(ctx.initialRect)
+  } catch (e) {
+    // context 尚未就绪（预热态）时静默，等下一次 activate
+    error.value = normalizeCompositeError(e).message
+  }
 }
 
 async function cancel() {
@@ -408,19 +443,22 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
+  // 预热窗口在后台创建时也会挂载：仅注册监听，绝不主动 show（否则隐藏窗口会被弹出）
+  unlistenActivate = await listen('capture-overlay:activate', () => {
+    void activate()
+  })
+  // 兜底：若窗口是在截图请求之后才 ready（事件早于监听注册），state 里已有 context 则直接进入截图
   try {
-    const ctx = await invoke<CaptureOverlayContext>('get_capture_overlay_context')
-    context.value = ctx
-    sourceUrl.value = convertFileSrc(ctx.sourcePath)
-    selection.value = physicalToCss(ctx.initialRect)
-  } catch (e) {
-    error.value = normalizeCompositeError(e).message
-    revealOverlay()
+    await invoke<CaptureOverlayContext>('get_capture_overlay_context')
+    await activate()
+  } catch {
+    // 预热态 state 为空，保持隐藏静默等待事件
   }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  unlistenActivate?.()
 })
 </script>
 

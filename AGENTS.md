@@ -64,7 +64,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
 - 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
-- 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记；窗口先隐藏创建，页面渲染好截图后通过 `show_capture_overlay` 显示并聚焦。
+- 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记。热启动链路：`lib.rs` setup 中延迟约 1.5 秒经 `run_on_main_thread` 调用 `commands::prewarm_capture_overlay` 在主线程预创建并加载隐藏窗口（WebView2 控件创建必须在主线程），把冷启动移出快捷键路径；`start_capture_selection` 抓帧写入 `CaptureOverlayState`、`set_position`/`set_size` 到目标显示器后 `emit_to("capture-overlay", "capture-overlay:activate")`；前端监听该事件调用 `activate()` 拉取 context、重置交互状态，图片就绪后由 `show_capture_overlay` 显示并聚焦。截图窗口常驻复用：`close_capture_overlay` 与 `on_window_event` 的 `CloseRequested` 拦截都改为 `hide()` 而非销毁；前端 `onMounted` 主动探测 state 兜底事件丢失，预热态保持隐藏不弹出。耗时用 `eprintln!` / `console.debug` 记录。
 
 ### src（Vue 前端）
 

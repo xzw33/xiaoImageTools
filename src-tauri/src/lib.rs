@@ -63,6 +63,19 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             setup_tray(app)?;
+
+            // 延迟在主线程预创建隐藏截图窗口，把 WebView2 冷启动移出快捷键路径。
+            // WebView2 控件创建必须在主线程，故经 run_on_main_thread 派发。
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let h = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    if let Err(e) = commands::prewarm_capture_overlay(h) {
+                        eprintln!("[capture] prewarm failed: {e}");
+                    }
+                });
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -79,12 +92,19 @@ pub fn run() {
                         window.app_handle().exit(0);
                     }
                 }
+            } else if window.label() == "capture-overlay" {
+                // 拦截 Alt+F4 等关闭请求，改为隐藏复用，避免销毁已预热的 WebView2
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             commands::composite_images,
             commands::cancel_composite,
             commands::capture_screen,
+            commands::prewarm_capture_overlay,
             commands::start_capture_selection,
             commands::get_capture_overlay_context,
             commands::show_capture_overlay,

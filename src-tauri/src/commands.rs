@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Instant;
 
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
@@ -55,29 +56,10 @@ pub async fn capture_screen(
         .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
 }
 
-/// 截取主显示器并打开全屏框选窗口；框选完成后由 crop_capture_selection 输出裁剪结果。
-#[tauri::command]
-pub async fn start_capture_selection(
-    app: tauri::AppHandle,
-    overlay: State<'_, CaptureOverlayState>,
-) -> Result<(), CompositeError> {
-    if app.get_webview_window("capture-overlay").is_some() {
-        return Err(CompositeError::invalid_input(
-            "capture selection already active",
-        ));
-    }
-    let context =
-        tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_overlay_context)
-            .await
-            .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
-    let monitor_x = context.monitor_x;
-    let monitor_y = context.monitor_y;
-    let monitor_width = context.monitor_width;
-    let monitor_height = context.monitor_height;
-    overlay.set(context)?;
-
-    let window = tauri::WebviewWindowBuilder::new(
-        &app,
+/// 创建隐藏的框选窗口（预热与兜底共用）。WebView2 控件创建必须在主线程执行。
+fn build_overlay_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, CompositeError> {
+    tauri::WebviewWindowBuilder::new(
+        app,
         "capture-overlay",
         tauri::WebviewUrl::App(PathBuf::from("index.html?captureOverlay=1")),
     )
@@ -90,13 +72,75 @@ pub async fn start_capture_selection(
     .background_color(tauri::window::Color(12, 14, 21, 255))
     .visible(false)
     .build()
-    .map_err(|e| CompositeError::io(format!("create capture overlay: {e}")))?;
+    .map_err(|e| CompositeError::io(format!("create capture overlay: {e}")))
+}
+
+/// 把窗口移动到目标显示器并铺满；预热时尚无 context，故单独拆出。
+fn position_overlay_window(
+    window: &tauri::WebviewWindow,
+    context: &CaptureOverlayContext,
+) -> Result<(), CompositeError> {
     window
-        .set_position(tauri::PhysicalPosition::new(monitor_x, monitor_y))
+        .set_position(tauri::PhysicalPosition::new(
+            context.monitor_x,
+            context.monitor_y,
+        ))
         .map_err(|e| CompositeError::io(format!("position capture overlay: {e}")))?;
     window
-        .set_size(tauri::PhysicalSize::new(monitor_width, monitor_height))
-        .map_err(|e| CompositeError::io(format!("size capture overlay: {e}")))?;
+        .set_size(tauri::PhysicalSize::new(
+            context.monitor_width,
+            context.monitor_height,
+        ))
+        .map_err(|e| CompositeError::io(format!("size capture overlay: {e}")))
+}
+
+/// 应用启动后预热：幂等创建隐藏框选窗口并加载页面，把 WebView2 冷启动移出快捷键路径。
+#[tauri::command]
+pub fn prewarm_capture_overlay(app: tauri::AppHandle) -> Result<(), CompositeError> {
+    if app.get_webview_window("capture-overlay").is_some() {
+        return Ok(());
+    }
+    let started = Instant::now();
+    build_overlay_window(&app)?;
+    eprintln!(
+        "[capture] prewarm overlay created in {}ms",
+        started.elapsed().as_millis()
+    );
+    Ok(())
+}
+
+/// 截取目标显示器并激活已预热的框选窗口；框选完成后由 crop_capture_selection 输出裁剪结果。
+#[tauri::command]
+pub async fn start_capture_selection(
+    app: tauri::AppHandle,
+    overlay: State<'_, CaptureOverlayState>,
+) -> Result<(), CompositeError> {
+    let started = Instant::now();
+
+    // 兜底：预热尚未完成时临时创建窗口（正常路径下窗口已常驻）
+    if app.get_webview_window("capture-overlay").is_none() {
+        build_overlay_window(&app)?;
+    }
+
+    let context =
+        tauri::async_runtime::spawn_blocking(xiaotools_core::capture::capture_overlay_context)
+            .await
+            .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    let capture_ms = started.elapsed().as_millis();
+    overlay.set(context.clone())?;
+
+    let window = app
+        .get_webview_window("capture-overlay")
+        .ok_or_else(|| CompositeError::io("capture overlay window missing"))?;
+    position_overlay_window(&window, &context)?;
+
+    app.emit_to("capture-overlay", "capture-overlay:activate", ())
+        .map_err(|e| CompositeError::io(format!("emit capture activate: {e}")))?;
+    eprintln!(
+        "[capture] frame ready {}ms, activate sent {}ms",
+        capture_ms,
+        started.elapsed().as_millis()
+    );
     Ok(())
 }
 
@@ -154,9 +198,15 @@ pub fn close_capture_overlay(
     let window = app
         .get_webview_window("capture-overlay")
         .ok_or_else(|| CompositeError::invalid_input("no active capture overlay"))?;
+    // 隐藏复用而非销毁，保留已预热的 WebView2 控件与页面状态
     window
-        .close()
-        .map_err(|e| CompositeError::io(format!("close capture overlay: {e}")))?;
+        .hide()
+        .map_err(|e| CompositeError::io(format!("hide capture overlay: {e}")))?;
+    if let Some(main) = app.get_webview_window("main") {
+        if main.is_visible().unwrap_or(false) {
+            let _ = main.set_focus();
+        }
+    }
     Ok(())
 }
 
