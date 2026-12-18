@@ -3,6 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tokio_util::sync::CancellationToken;
+use xiaotools_core::contract::CaptureOverlayContext;
+use xiaotools_core::error::CompositeError;
 
 /// 活跃任务注册表：jobId -> CancellationToken。
 #[derive(Default)]
@@ -39,6 +41,38 @@ impl JobRegistry {
     #[cfg(test)]
     pub fn active_count(&self) -> usize {
         self.jobs.lock().map(|j| j.len()).unwrap_or(0)
+    }
+}
+
+/// 当前框选截图上下文（截图路径、窗口列表与初始选区，供 overlay 窗口读取）。
+#[derive(Default)]
+pub struct CaptureOverlayState {
+    context: Mutex<Option<CaptureOverlayContext>>,
+}
+
+impl CaptureOverlayState {
+    fn lock(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Option<CaptureOverlayContext>>, CompositeError> {
+        self.context
+            .lock()
+            .map_err(|e| CompositeError::io(format!("capture state lock: {e}")))
+    }
+
+    pub fn set(&self, context: CaptureOverlayContext) -> Result<(), CompositeError> {
+        *self.lock()? = Some(context);
+        Ok(())
+    }
+
+    pub fn get(&self) -> Result<CaptureOverlayContext, CompositeError> {
+        self.lock()?
+            .clone()
+            .ok_or_else(|| CompositeError::io("no active capture selection"))
+    }
+
+    pub fn clear(&self) -> Result<(), CompositeError> {
+        *self.lock()? = None;
+        Ok(())
     }
 }
 

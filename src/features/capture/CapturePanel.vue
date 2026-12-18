@@ -2,7 +2,7 @@
 import AppIcon from '@/components/AppIcon.vue'
 import SectionCard from '@/components/SectionCard.vue'
 import { useCaptureStore } from '@/stores/capture'
-import { captureRegion } from './useCapture'
+import { captureAndSave, captureRegion } from './useCapture'
 
 const capture = useCaptureStore()
 </script>
@@ -10,10 +10,13 @@ const capture = useCaptureStore()
 <template>
   <div class="panel-sections">
     <SectionCard title="截图选项" icon="camera">
-      <p class="field-hint">点击“框选截图”后：拖动鼠标框选区域，Enter 或双击确认，Esc 或右键取消；确认后图片写入系统剪贴板并保存到 capture-tmp，同时记录在“最近截图”中。</p>
+      <p class="field-hint">点击“框选截图”后：移动鼠标选择应用窗口，单击确认当前应用；按住拖动可手动框选，点住选区内部可拖动移动，拖动四条边可调整大小；Enter 确认、Esc 取消。截图保存到 capture-tmp 并记录在“最近截图”中。</p>
       <button type="button" class="btn btn-primary btn-block" :disabled="capture.capturing" @click="captureRegion">
         <AppIcon :name="capture.capturing ? 'loader' : 'camera'" :size="16" :class="{ spin: capture.capturing }" />
         {{ capture.capturing ? '正在准备…' : '框选截图' }}
+      </button>
+      <button type="button" class="btn btn-secondary btn-block" :disabled="capture.capturing" @click="captureAndSave">
+        <AppIcon name="monitor" :size="16" />全屏截图
       </button>
       <div class="info-note" v-if="!capture.shortcutActive">
         <AppIcon name="info" :size="14" />

@@ -4,7 +4,7 @@
 
 ## 1. 项目概览
 
-Windows 桌面工具：角色拼图（角色库、名单生成、可调布局的拼接结果及结果上的背景/水印/输出编辑）、原生选区截图、应用内自动更新。
+Windows 桌面工具：角色拼图（角色库、名单生成、可调布局的拼接结果及结果上的背景/水印/输出编辑）、屏幕截图、应用内自动更新。
 
 - 桌面壳：Tauri 2
 - 后端：Rust（workspace：`crates/core` 平台无关核心 + `src-tauri` 薄适配层）
@@ -52,6 +52,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `contract.rs`：全部 IPC 数据契约（`CompositeConfig`、`ProgressEvent`、`RosterBook` 等）。
 - `error.rs`：`CompositeError`（`#[serde(tag = "kind", rename_all = "camelCase")]`）。
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
+- `capture.rs`：`xcap` 截图、GDI BitBlt 回退；框选截图先捕获鼠标所在显示器，枚举该显示器内可见应用窗口并按像素矩形裁剪输出 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
@@ -63,8 +64,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
 - 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
-- `src-tauri/src/screenshot/`：项目内原生截图模块（`service` 编排、`monitor`/`capture` 冻结目标显示器、`overlay` Win32 原生选区窗口、`selection` 归一化、`output` 裁剪/PNG/剪贴板、`platform/windows` 鼠标与 DPI）。不依赖前端页面与业务 store；全局快捷键在 `lib.rs` setup 中由 Rust 注册并直接调用 `ScreenshotService::request_capture`；结果通过 `capture-region-complete` / `capture-region-failed` 事件通知前端。
-- `commands::screenshot`：仅薄封装 `shot_prewarm`、`shot_capture`、`shot_cancel`，图片不经过前端 IPC。
+- 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记；窗口先隐藏创建，页面渲染好截图后通过 `show_capture_overlay` 显示并聚焦。
 
 ### src（Vue 前端）
 

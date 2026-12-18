@@ -1,15 +1,11 @@
 mod commands;
-mod screenshot;
 mod state;
 
-use screenshot::service::ScreenshotService;
-use screenshot::types::ShotConfig;
-use state::{CloseBehaviorState, JobRegistry};
+use state::{CaptureOverlayState, CloseBehaviorState, JobRegistry};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -56,14 +52,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 pub fn run() {
-    let screenshot_service = ScreenshotService::new(ShotConfig {
-        shortcut: "ctrl+shift+a".to_string(),
-        output_dir: xiaotools_core::app_data_root().join("capture-tmp"),
-    });
-
     tauri::Builder::default()
         .manage(JobRegistry::default())
-        .manage(screenshot_service)
+        .manage(CaptureOverlayState::default())
         .manage(CloseBehaviorState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -72,22 +63,6 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             setup_tray(app)?;
-
-            let service = app.state::<ScreenshotService>().inner().clone();
-            service.prewarm()?;
-            let shortcut = service.config().shortcut.as_str();
-            let registered = app.global_shortcut().on_shortcut(shortcut, move |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    let service = app.state::<ScreenshotService>().inner().clone();
-                    if let Err(error) = service.request_capture(app.clone()) {
-                        eprintln!("screenshot shortcut failed: {error}");
-                    }
-                }
-            });
-            service.set_shortcut_active(registered.is_ok());
-            if let Err(error) = registered {
-                eprintln!("register screenshot shortcut failed: {error}");
-            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -109,9 +84,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::composite_images,
             commands::cancel_composite,
-            commands::screenshot::shot_prewarm,
-            commands::screenshot::shot_capture,
-            commands::screenshot::shot_cancel,
+            commands::capture_screen,
+            commands::start_capture_selection,
+            commands::get_capture_overlay_context,
+            commands::show_capture_overlay,
+            commands::crop_capture_selection,
+            commands::close_capture_overlay,
             commands::set_close_behavior,
             commands::sync_window_chrome,
             commands::load_roster,
