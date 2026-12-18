@@ -2,13 +2,13 @@ use image::RgbaImage;
 
 use crate::screenshot::monitor::MonitorInfo;
 use crate::screenshot::selection::RectPx;
-use crate::screenshot::types::{ScreenWindow, ShotError};
+use crate::screenshot::types::ShotError;
 
 #[cfg(windows)]
 pub fn select_region(
     monitor: &MonitorInfo,
     image: &RgbaImage,
-    windows: &[ScreenWindow],
+    windows: &[RectPx],
 ) -> Result<Option<RectPx>, ShotError> {
     imp::select_region(monitor, image, windows)
 }
@@ -17,7 +17,7 @@ pub fn select_region(
 pub fn select_region(
     _monitor: &MonitorInfo,
     _image: &RgbaImage,
-    _windows: &[ScreenWindow],
+    _windows: &[RectPx],
 ) -> Result<Option<RectPx>, ShotError> {
     Err(ShotError::overlay("native selection overlay is only available on Windows"))
 }
@@ -68,7 +68,7 @@ mod imp {
     use crate::screenshot::monitor::MonitorInfo;
     use crate::screenshot::platform;
     use crate::screenshot::selection::{normalize_selection, RectPx};
-    use crate::screenshot::types::{ScreenWindow, ShotError};
+    use crate::screenshot::types::ShotError;
 
     const VK_RETURN: usize = 0x0D;
     const VK_ESCAPE: usize = 0x1B;
@@ -117,7 +117,7 @@ mod imp {
         mem_dc: HDC,
         mem_bitmap: HBITMAP,
         old_bitmap: HGDIOBJ,
-        windows: Vec<ScreenWindow>,
+        windows: Vec<RectPx>,
         selection: Option<RectPx>,
         locked: bool,
         mode: Mode,
@@ -143,7 +143,7 @@ mod imp {
             alloc_height: i32,
             normal: Vec<u8>,
             dark: Vec<u8>,
-            windows: Vec<ScreenWindow>,
+            windows: Vec<RectPx>,
             center_x: i32,
             center_y: i32,
         ) -> Result<Self, ShotError> {
@@ -286,9 +286,9 @@ mod imp {
 
     /// 悬浮选择最上层窗口；鼠标不在任何应用窗口上时选择整块显示器。
     fn hover_selection(state: &OverlayState, point: (i32, i32)) -> RectPx {
-        for window in &state.windows {
-            if point_in_rect(point, window.rect) {
-                return window.rect;
+        for rect in &state.windows {
+            if point_in_rect(point, *rect) {
+                return *rect;
             }
         }
         full_selection(state)
@@ -451,9 +451,7 @@ mod imp {
     unsafe fn paint(hwnd: HWND, state: &mut OverlayState) {
         let mut paint = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
         let hdc = BeginPaint(hwnd, &mut paint);
-        // BITMAPINFO 描述的是源像素缓冲（始终为逻辑截图尺寸），
-        // 缩放动画期间目标窗口尺寸会变化，不能拿 view 尺寸当源尺寸。
-        let info = bitmap_info(state.width, state.height);
+        let info = bitmap_info(state.view_width, state.view_height);
 
         StretchDIBits(
             state.mem_dc,
@@ -532,15 +530,13 @@ mod imp {
             }
 
             let label = format!("{} × {} px", selection.width, selection.height);
-            // 尺寸标签放在选区左下角，避免与右下角的取消/完成按钮重叠。
-            let label_width = 110.min(width / 2);
             let label_rect = RECT {
                 left: x + 8,
                 top: (y + height - 30).max(y),
-                right: (x + 8 + label_width).min(x + width),
+                right: x + width,
                 bottom: y + height,
             };
-            if label_rect.right > label_rect.left + 40 && label_rect.bottom > label_rect.top {
+            if label_rect.right > label_rect.left && label_rect.bottom > label_rect.top {
                 draw_text(state.mem_dc, &label, &label_rect, WHITE);
             }
         }
@@ -737,7 +733,16 @@ mod imp {
                                 state.drag_moved = true;
                             }
                         }
-                        Mode::Draw => {}
+                        Mode::Draw => {
+                            state.selection = normalize_selection(
+                                state.drag_start.0,
+                                state.drag_start.1,
+                                point.0,
+                                point.1,
+                                state.width as u32,
+                                state.height as u32,
+                            );
+                        }
                         Mode::Move => {
                             let delta = (point.0 - state.drag_start.0, point.1 - state.drag_start.1);
                             state.selection = Some(move_selection(state.origin, delta, state));
@@ -749,17 +754,6 @@ mod imp {
                             }
                         }
                         Mode::Button => {}
-                    }
-                    if state.mode == Mode::Draw {
-                        let start = state.drag_start;
-                        state.selection = normalize_selection(
-                            start.0,
-                            start.1,
-                            point.0,
-                            point.1,
-                            state.width as u32,
-                            state.height as u32,
-                        );
                     }
                     if state.mode != Mode::None || state.locked {
                         let _ = InvalidateRect(Some(hwnd), None, false);
@@ -858,7 +852,7 @@ mod imp {
     pub fn select_region(
         monitor: &MonitorInfo,
         image: &RgbaImage,
-        windows: &[ScreenWindow],
+        windows: &[RectPx],
     ) -> Result<Option<RectPx>, ShotError> {
         platform::prepare_overlay_thread();
         let width = image.width() as i32;

@@ -1,22 +1,14 @@
 use image::{imageops, RgbaImage};
 
 use crate::screenshot::monitor::{self, MonitorInfo};
-use crate::screenshot::types::{ScreenWindow, ShotError};
+use crate::screenshot::types::ShotError;
 
 #[derive(Debug)]
 pub struct CapturedFrame {
     pub image: RgbaImage,
     pub monitor: MonitorInfo,
-    /// 目标显示器内可见窗口，供选区悬浮吸附与独立窗口捕获使用
-    pub windows: Vec<ScreenWindow>,
-}
-
-/// 捕获单个应用窗口自身的内容，避免选区中混入遮挡在它前面的其他窗口。
-/// 不支持的窗口返回 None，调用方回退到冻结的全屏画面裁剪。
-pub fn capture_window_by_id(id: u32) -> Option<RgbaImage> {
-    let windows = xcap::Window::all().ok()?;
-    let window = windows.into_iter().find(|window| window.id().ok() == Some(id))?;
-    window.capture_image().ok()
+    /// 目标显示器内可见窗口矩形，供选区悬浮吸附使用
+    pub windows: Vec<crate::screenshot::selection::RectPx>,
 }
 
 /// 冻结目标显示器的当前画面（xcap 优先，失败时 GDI 回退）。

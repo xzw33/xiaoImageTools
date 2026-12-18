@@ -1,6 +1,6 @@
 use crate::screenshot::platform;
 use crate::screenshot::selection::RectPx;
-use crate::screenshot::types::{ScreenWindow, ShotError};
+use crate::screenshot::types::ShotError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonitorInfo {
@@ -49,7 +49,7 @@ pub fn monitor_under_cursor() -> Result<(MonitorInfo, xcap::Monitor), ShotError>
 }
 
 /// 目标显示器内可见顶层窗口的矩形（相对于截图左上角，Z 序从前到后）。
-pub fn visible_window_regions(monitor: &MonitorInfo) -> Vec<ScreenWindow> {
+pub fn visible_window_regions(monitor: &MonitorInfo) -> Vec<RectPx> {
     #[cfg(windows)]
     {
         use windows::core::BOOL;
@@ -63,7 +63,7 @@ pub fn visible_window_regions(monitor: &MonitorInfo) -> Vec<ScreenWindow> {
 
         struct SnapState<'a> {
             monitor: &'a MonitorInfo,
-            regions: Vec<ScreenWindow>,
+            regions: Vec<RectPx>,
         }
 
         unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -127,14 +127,11 @@ pub fn visible_window_regions(monitor: &MonitorInfo) -> Vec<ScreenWindow> {
             if right <= left || bottom <= top {
                 return TRUE;
             }
-            state.regions.push(ScreenWindow {
-                rect: RectPx {
-                    x: (left - monitor.x as i64) as i32,
-                    y: (top - monitor.y as i64) as i32,
-                    width: (right - left) as u32,
-                    height: (bottom - top) as u32,
-                },
-                id: hwnd.0 as usize as u32,
+            state.regions.push(RectPx {
+                x: (left - monitor.x as i64) as i32,
+                y: (top - monitor.y as i64) as i32,
+                width: (right - left) as u32,
+                height: (bottom - top) as u32,
             });
             TRUE
         }

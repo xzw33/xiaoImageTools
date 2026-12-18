@@ -3,15 +3,6 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use crate::screenshot::selection::RectPx;
-
-/// 目标显示器内可见应用窗口（rect 为截图局部坐标，id 用于单独捕获窗口内容）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScreenWindow {
-    pub rect: RectPx,
-    pub id: u32,
-}
-
 /// 截图模块配置（输出目录与快捷键由宿主传入，模块自身不写死业务路径）。
 #[derive(Debug, Clone)]
 pub struct ShotConfig {
