@@ -58,7 +58,7 @@ const updater = useUpdateStore()
         </div>
         <span class="shortcut-status">{{ capture.shortcutActive ? '全局快捷键已启用' : '可通过按钮触发截图' }}</span>
       </div>
-      <div class="sidebar-version">xiaoImageTools v{{ updater.currentVersion || '0.2.1' }}</div>
+      <div class="sidebar-version">xiaoImageTools v{{ updater.currentVersion || '0.2.2' }}</div>
     </div>
   </aside>
 </template>

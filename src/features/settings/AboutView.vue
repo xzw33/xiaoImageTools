@@ -35,7 +35,7 @@ const highlights: { icon: IconName; title: string; desc: string }[] = [
         </svg>
       </div>
       <div class="about-text">
-        <h2>xiaoImageTools <span>v{{ update.currentVersion || '0.2.1' }}</span></h2>
+        <h2>xiaoImageTools <span>v{{ update.currentVersion || '0.2.2' }}</span></h2>
         <p>截图与多图合成工具。截取屏幕、按网格拼接多张图片，叠加背景与水印，一键导出。</p>
       </div>
     </section>
