@@ -28,7 +28,7 @@ const capture = useCaptureStore()
       <div class="kv-list">
         <div class="kv-row">
           <span>全局框选截图</span>
-          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span>
+          <span class="keys"><kbd>F1</kbd><span>或</span><kbd>Alt</kbd><span>+</span><kbd>Q</kbd></span>
         </div>
         <div class="kv-row"><span>采集引擎</span><span>Windows Graphics Capture → GDI 回退</span></div>
         <div class="kv-row"><span>输出位置</span><code>%APPDATA%/com.xiaotools.app/capture-tmp</code></div>

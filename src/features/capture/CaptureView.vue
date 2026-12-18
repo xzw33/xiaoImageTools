@@ -2,7 +2,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { DEFAULT_SHORTCUT_LABEL, useCaptureStore } from '@/stores/capture'
+import { useCaptureStore } from '@/stores/capture'
 import { revealOutput } from '@/features/composite/useComposite'
 import { captureAndSave, captureRegion } from './useCapture'
 
@@ -31,7 +31,7 @@ const capture = useCaptureStore()
             <AppIcon name="monitor" :size="18" />全屏截图
           </button>
           <span class="capture-shortcut">
-            <kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>A</kbd>
+            <kbd>F1</kbd><span>或</span><kbd>Alt</kbd><span>+</span><kbd>Q</kbd>
           </span>
         </div>
         <p v-if="capture.error" class="capture-error"><AppIcon name="alert" :size="14" />{{ capture.error }}</p>

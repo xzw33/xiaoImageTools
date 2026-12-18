@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export const DEFAULT_SHORTCUT_ACCELERATOR = 'CommandOrControl+Shift+A'
-export const DEFAULT_SHORTCUT_LABEL = 'Ctrl + Shift + A'
+export const CAPTURE_SHORTCUT_ACCELERATORS = ['F1', 'Alt+Q'] as const
 
 export const useCaptureStore = defineStore('capture', () => {
   const capturing = ref(false)

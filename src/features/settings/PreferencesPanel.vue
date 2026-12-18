@@ -9,7 +9,7 @@ import SectionCard from '@/components/SectionCard.vue'
       <div class="kv-list">
         <div class="kv-row">
           <span>全局截图</span>
-          <span class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></span>
+          <span class="keys"><kbd>F1</kbd><span>或</span><kbd>Alt</kbd><span>+</span><kbd>Q</kbd></span>
         </div>
         <div class="kv-row"><span>拖入图片</span><span>窗口任意位置拖放</span></div>
         <div class="kv-row"><span>移动水印</span><span>预览中直接拖拽水印框</span></div>

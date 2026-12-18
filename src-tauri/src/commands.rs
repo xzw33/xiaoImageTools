@@ -281,6 +281,16 @@ pub fn sync_window_chrome(window: tauri::WebviewWindow, theme: String) -> Result
         .set_theme(Some(tauri_theme))
         .map_err(|e| CompositeError::io(format!("set window theme: {e}")))?;
 
+    // 窗口与 WebView 底色跟随主题的 --bg-app，避免主题切换或加载间隙露出异色底
+    let background = if dark {
+        tauri::window::Color(12, 14, 21, 255) // #0c0e15
+    } else {
+        tauri::window::Color(238, 240, 246, 255) // #eef0f6
+    };
+    window
+        .set_background_color(Some(background))
+        .map_err(|e| CompositeError::io(format!("set window background: {e}")))?;
+
     #[cfg(windows)]
     {
         use windows::Win32::Graphics::Dwm::{

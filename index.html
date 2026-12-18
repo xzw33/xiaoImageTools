@@ -4,8 +4,96 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>xiaoImageTools · 截图与多图合成</title>
+    <script>
+      const savedTheme = localStorage.getItem('xiaotools.theme')
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.dataset.theme = savedTheme
+      }
+    </script>
+    <style>
+      #boot-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #0c0e15;
+        color: #e9ecf5;
+        font-family: 'Inter', 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+        transition: opacity 240ms ease;
+      }
+      html[data-theme='light'] #boot-loading {
+        background: #eef0f6;
+        color: #151a26;
+      }
+      #boot-loading.is-done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .boot-mark {
+        width: 52px;
+        height: 52px;
+        border-radius: 15px;
+        background: linear-gradient(135deg, #8b7bff, #5257e8);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        box-shadow:
+          0 12px 28px rgba(99, 102, 241, 0.35),
+          inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      }
+      .boot-title {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .boot-subtitle {
+        font-size: 11px;
+        color: #8a92a8;
+      }
+      .boot-spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2.5px solid rgba(139, 123, 255, 0.25);
+        border-top-color: #8b7bff;
+        animation: boot-spin 800ms linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loading" aria-hidden="true">
+      <div class="boot-brand">
+        <div class="boot-mark">
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <path
+              d="M7 7l18 18M25 7L7 25"
+              stroke="currentColor"
+              stroke-width="3.2"
+              stroke-linecap="round"
+              fill="none"
+            />
+          </svg>
+        </div>
+        <div class="boot-title">xiaoImageTools</div>
+        <div class="boot-subtitle">截图 · 拼图合成</div>
+      </div>
+      <div class="boot-spinner"></div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

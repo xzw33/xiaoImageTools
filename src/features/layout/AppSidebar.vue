@@ -54,7 +54,7 @@ const updater = useUpdateStore()
           <span class="shortcut-dot" :class="{ on: capture.shortcutActive }" />
         </div>
         <div class="shortcut-keys">
-          <kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd><span>+</span><kbd>A</kbd>
+          <kbd>F1</kbd><span>或</span><kbd>Alt</kbd><span>+</span><kbd>Q</kbd>
         </div>
         <span class="shortcut-status">{{ capture.shortcutActive ? '全局快捷键已启用' : '可通过按钮触发截图' }}</span>
       </div>

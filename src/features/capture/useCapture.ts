@@ -1,7 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { register } from '@tauri-apps/plugin-global-shortcut'
-import { DEFAULT_SHORTCUT_ACCELERATOR, useCaptureStore } from '@/stores/capture'
+import { register, unregisterAll } from '@tauri-apps/plugin-global-shortcut'
+import { CAPTURE_SHORTCUT_ACCELERATORS, useCaptureStore } from '@/stores/capture'
 import { useUiStore } from '@/stores/ui'
 import { normalizeCompositeError } from '@/lib/types'
 import type { ProgressEvent } from '@/lib/types'
@@ -73,19 +73,25 @@ export async function setupCaptureEvents(): Promise<void> {
   }
 }
 
-/** 注册全局截图快捷键（Ctrl+Shift+A） */
+/** 注册全局截图快捷键（F1 / Alt+Q） */
 export async function setupGlobalShortcut(): Promise<void> {
   if (shortcutInstalled) return
   const capture = useCaptureStore()
+  // 刷新页面后后端仍保留旧页面注册的快捷键与失效回调，需先清理再重新绑定
   try {
-    await register(DEFAULT_SHORTCUT_ACCELERATOR, (event) => {
-      if (event.state === 'Pressed') {
-        void captureRegion()
-      }
-    })
-    shortcutInstalled = true
-    capture.shortcutActive = true
+    await unregisterAll()
   } catch {
-    capture.shortcutActive = false
+    // 非 Tauri 环境（浏览器预览）忽略
   }
+  const results = await Promise.allSettled(
+    CAPTURE_SHORTCUT_ACCELERATORS.map((accelerator) =>
+      register(accelerator, (event) => {
+        if (event.state === 'Pressed') {
+          void captureRegion()
+        }
+      }),
+    ),
+  )
+  shortcutInstalled = results.some((result) => result.status === 'fulfilled')
+  capture.shortcutActive = shortcutInstalled
 }
