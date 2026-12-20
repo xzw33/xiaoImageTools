@@ -54,7 +54,7 @@ const lastCheckedLabel = computed(() => {
         <div class="update-panel-row">
           <div>
             <div class="field-label">当前版本</div>
-            <p class="field-hint">xiaoImageTools v{{ update.currentVersion || '0.2.2' }}</p>
+            <p class="field-hint">xiaoImageTools v{{ update.currentVersion || '0.2.3' }}</p>
           </div>
           <span class="tag" :class="statusTone">{{ statusLabel }}</span>
         </div>

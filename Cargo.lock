@@ -5635,7 +5635,7 @@ dependencies = [
 
 [[package]]
 name = "xiaotools"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -5654,7 +5654,7 @@ dependencies = [
 
 [[package]]
 name = "xiaotools-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "image",
  "serde",

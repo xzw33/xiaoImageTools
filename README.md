@@ -86,7 +86,7 @@ AGENTS.md          AI 与开发者的架构约定、编码铁律与发布规范
 更新功能基于官方 `tauri-plugin-updater` + `tauri-plugin-process`，安装包与 `latest.json` 托管在 **GitHub Releases**（公开仓库可直接作为更新 CDN）：
 
 - 检查地址：`https://github.com/xzw33/xiaoImageTools/releases/latest/download/latest.json`
-- 当前版本：`0.2.2`（`package.json`、`Cargo.toml` 的 `workspace.package.version`、`src-tauri/tauri.conf.json` 三处保持一致）
+- 当前版本：`0.2.3`（`package.json`、`Cargo.toml` 的 `workspace.package.version`、`src-tauri/tauri.conf.json` 三处保持一致）
 - 签名公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`
 - 签名私钥（**不要提交到仓库**）：`%USERPROFILE%\.tauri\xiaoImageTools_updater.key`（无密码，请备份并妥善保管；丢失后无法再为更新包签名）
 
