@@ -86,6 +86,7 @@ const saveLabel = computed(() => {
         <li>布局支持竖向单列、横向单行与按列数换行，画布尺寸、间距、边距与适应方式可调。</li>
         <li>背景、水印与输出格式作用于拼接结果，修改布局后自动刷新预览。</li>
         <li>照片上传后自动裁切并压缩为 320×320 JPEG 保存。</li>
+        <li>点击角色头像或“选图”，可从偏好设置指定的图片来源中按文件夹树快速选择照片。</li>
       </ul>
     </SectionCard>
 
@@ -94,6 +95,8 @@ const saveLabel = computed(() => {
         <div class="kv-row"><span>角色库</span><code>roster.json</code></div>
         <div class="kv-row"><span>照片目录</span><code>roster-photos/</code></div>
         <div class="kv-row"><span>拼图缓存</span><code>roster-tmp/</code></div>
+        <div class="kv-row"><span>默认图片来源</span><code>roster-source/</code></div>
+        <div class="kv-row"><span>来源缩略图缓存</span><code>roster-source-thumbs/</code></div>
       </div>
       <p class="field-hint">均位于 <code>%APPDATA%/com.xiaotools.app</code> 下，修改后自动保存。</p>
     </SectionCard>

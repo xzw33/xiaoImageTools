@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import AppIcon from '@/components/AppIcon.vue'
 import CollageStage from './CollageStage.vue'
+import RolePhotoPicker from './RolePhotoPicker.vue'
 import { useRosterStore } from '@/stores/roster'
 
 const store = useRosterStore()
@@ -11,6 +12,12 @@ onMounted(() => {
 })
 
 const resultReady = computed(() => store.result !== null)
+const pickerRoleId = ref<string | null>(null)
+const pickerRole = computed(() => store.roles.find((role) => role.id === pickerRoleId.value) ?? null)
+
+function openPhotoPicker(id: string) {
+  pickerRoleId.value = id
+}
 
 const saveLabel = computed(() => {
   if (store.saveState === 'saving') return '保存中…'
@@ -26,7 +33,7 @@ const saveLabel = computed(() => {
       <div class="page-section-head">
         <div>
           <h3>角色管理</h3>
-          <p>维护每个角色的英文名、中文名与照片；所有修改自动保存到本地。</p>
+          <p>维护每个角色的英文名、中文名与照片；点击头像或“选图”从图片来源中快速选择。</p>
         </div>
         <button type="button" class="btn btn-primary" @click="store.addRole()">
           <AppIcon name="plus" :size="16" />添加角色
@@ -50,7 +57,7 @@ const saveLabel = computed(() => {
 
         <div v-else-if="store.roles.length === 0" class="role-empty">
           <div class="role-empty-icon"><AppIcon name="users" :size="22" /></div>
-          <p>还没有角色。点击“添加角色”录入中英文名，并上传照片。</p>
+          <p>还没有角色。点击“添加角色”录入中英文名，并选择照片。</p>
           <button type="button" class="btn btn-secondary btn-sm" @click="store.addRole()">
             <AppIcon name="plus" :size="14" />添加第一个角色
           </button>
@@ -62,8 +69,8 @@ const saveLabel = computed(() => {
               type="button"
               class="role-avatar"
               :class="{ filled: !!role.photo }"
-              :title="role.photo ? '点击更换照片' : '点击上传照片'"
-              @click="store.pickPhoto(role.id)"
+              :title="role.photo ? '点击更换照片' : '点击选择照片'"
+              @click="openPhotoPicker(role.id)"
             >
               <img
                 v-if="role.photo"
@@ -97,8 +104,8 @@ const saveLabel = computed(() => {
             </label>
             <div class="role-row-actions">
               <span class="role-index">#{{ index + 1 }}</span>
-              <button type="button" class="btn btn-secondary btn-xs" @click="store.pickPhoto(role.id)">
-                <AppIcon name="upload" :size="13" />{{ role.photo ? '更换' : '上传' }}
+              <button type="button" class="btn btn-secondary btn-xs" @click="openPhotoPicker(role.id)">
+                <AppIcon name="image" :size="13" />{{ role.photo ? '更换' : '选图' }}
               </button>
               <button
                 type="button"
@@ -182,5 +189,7 @@ const saveLabel = computed(() => {
         <CollageStage />
       </div>
     </section>
+
+    <RolePhotoPicker v-if="pickerRole" :role="pickerRole" @close="pickerRoleId = null" />
   </div>
 </template>

@@ -248,6 +248,35 @@ pub async fn remove_roster_photo(path: String) -> Result<(), CompositeError> {
     .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
 }
 
+/// 把前端保存的来源覆盖目录解析为实际生效目录；默认目录在此确保存在。
+#[tauri::command]
+pub async fn resolve_roster_source_dir(
+    configured_dir: Option<String>,
+) -> Result<String, CompositeError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::roster_source::resolve_source_dir(
+            configured_dir.as_deref().map(std::path::Path::new),
+        )
+        .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+/// 递归列出角色图片来源并返回缓存缩略图。
+#[tauri::command]
+pub async fn list_roster_source_images(
+    configured_dir: Option<String>,
+) -> Result<xiaotools_core::contract::RosterSourceListing, CompositeError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::roster_source::list_source_images(
+            configured_dir.as_deref().map(std::path::Path::new),
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
 /// 生成英文结果与透明底拼图（布局与画布尺寸由输入配置决定）。
 #[tauri::command]
 pub async fn generate_roster(

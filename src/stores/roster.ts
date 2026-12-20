@@ -149,10 +149,10 @@ export const useRosterStore = defineStore('roster', () => {
     await persist()
   }
 
-  async function setPhoto(id: string, sourcePath: string) {
+  async function setPhoto(id: string, sourcePath: string): Promise<boolean> {
     const ui = useUiStore()
     const role = roles.value.find((r) => r.id === id)
-    if (!role) return
+    if (!role) return false
     try {
       const newPath = await invoke<string>('import_roster_photo', { sourcePath })
       const old = role.photo
@@ -162,18 +162,21 @@ export const useRosterStore = defineStore('roster', () => {
         void invoke('remove_roster_photo', { path: old }).catch(() => {})
       }
       ui.notify(role.chinese ? `已更新「${role.chinese}」的照片` : '照片已上传', 'success')
+      return true
     } catch (e) {
       ui.notify(`上传照片失败：${normalizeCompositeError(e).message}`, 'error')
+      return false
     }
   }
 
-  async function pickPhoto(id: string) {
+  async function pickPhoto(id: string): Promise<boolean> {
     try {
       const selected = await open({ multiple: false, title: '选择角色照片', filters: IMAGE_FILTER })
-      if (!selected || Array.isArray(selected)) return
-      await setPhoto(id, selected)
+      if (!selected || Array.isArray(selected)) return false
+      return await setPhoto(id, selected)
     } catch (e) {
       useUiStore().notify(`选择照片失败：${normalizeCompositeError(e).message}`, 'error')
+      return false
     }
   }
 

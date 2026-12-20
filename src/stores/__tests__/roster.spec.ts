@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { invoke } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
 import { DEFAULT_COLLAGE_LAYOUT, ROSTER_DEFAULT_PREFIX, ROSTER_DEFAULT_SUFFIX, useRosterStore } from '../roster'
 import { useCompositeStore } from '../composite'
 import type { RosterGenerateResult } from '@/lib/types'
@@ -9,10 +10,12 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }))
 
 const mockedInvoke = vi.mocked(invoke)
+const mockedOpen = vi.mocked(open)
 
 beforeEach(() => {
   setActivePinia(createPinia())
   mockedInvoke.mockReset()
+  mockedOpen.mockReset()
 })
 
 describe('roster store', () => {
@@ -65,11 +68,34 @@ describe('roster store', () => {
       return undefined
     })
 
-    await store.setPhoto('r1', 'C:/source.png')
+    await expect(store.setPhoto('r1', 'C:/source.png')).resolves.toBe(true)
     expect(store.roles[0].photo).toBe('C:/new.jpg')
     expect(mockedInvoke).toHaveBeenCalledWith('import_roster_photo', { sourcePath: 'C:/source.png' })
     expect(mockedInvoke).toHaveBeenCalledWith('remove_roster_photo', { path: 'C:/old.jpg' })
     expect(mockedInvoke).toHaveBeenCalledWith('save_roster', expect.anything())
+  })
+
+  it('returns false when photo import fails and handles native picker results', async () => {
+    mockedInvoke.mockResolvedValueOnce({
+      prefix: ROSTER_DEFAULT_PREFIX,
+      suffix: ROSTER_DEFAULT_SUFFIX,
+      roles: [{ id: 'r1', chinese: '菲比', english: 'Phoebe', photo: null }],
+    })
+    const store = useRosterStore()
+    await store.load()
+    mockedInvoke.mockRejectedValueOnce({ kind: 'decodeFailed', message: 'bad image' })
+    await expect(store.setPhoto('r1', 'C:/bad.png')).resolves.toBe(false)
+
+    mockedOpen.mockResolvedValueOnce(null)
+    await expect(store.pickPhoto('r1')).resolves.toBe(false)
+
+    mockedOpen.mockResolvedValueOnce('C:/source.png')
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'import_roster_photo') return 'C:/stored.jpg'
+      return undefined
+    })
+    await expect(store.pickPhoto('r1')).resolves.toBe(true)
+    expect(store.roles[0].photo).toBe('C:/stored.jpg')
   })
 
   it('validates empty input and stores generation result', async () => {

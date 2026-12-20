@@ -64,7 +64,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: 'preferences',
     label: '偏好设置',
-    description: '主题外观、快捷键与默认策略',
+    description: '主题外观、角色图片来源、快捷键与默认策略',
     icon: 'sliders',
     group: '系统',
     main: PreferencesView,

@@ -17,4 +17,5 @@ pub mod encode;
 pub mod error;
 pub mod layout;
 pub mod roster;
+pub mod roster_source;
 pub mod watermark;

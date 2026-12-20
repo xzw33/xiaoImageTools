@@ -11,7 +11,7 @@ beforeEach(() => {
   invokeMock.mockClear()
   const dataset: Record<string, string | undefined> = {}
   vi.stubGlobal('document', { documentElement: { dataset } })
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() })
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
 })
 
 afterEach(() => {
@@ -57,6 +57,30 @@ describe('ui store theme sync', () => {
     ui.setCloseToTray(true)
     expect(ui.closeToTray).toBe(true)
     expect(invokeMock).toHaveBeenLastCalledWith('set_close_behavior', { closeToTray: true })
+  })
+
+  it('persists the roster source override and restores the default', () => {
+    const ui = useUiStore()
+    expect(ui.rosterSourceDir).toBeNull()
+
+    ui.setRosterSourceDir('C:/角色图片')
+    expect(ui.rosterSourceDir).toBe('C:/角色图片')
+    expect(localStorage.setItem).toHaveBeenCalledWith('xiaotools.rosterSourceDir', 'C:/角色图片')
+
+    ui.setRosterSourceDir(null)
+    expect(ui.rosterSourceDir).toBeNull()
+    expect(localStorage.removeItem).toHaveBeenCalledWith('xiaotools.rosterSourceDir')
+  })
+
+  it('loads a saved roster source override', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (key === 'xiaotools.rosterSourceDir' ? 'D:/角色图片' : null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    })
+    setActivePinia(createPinia())
+    const ui = useUiStore()
+    expect(ui.rosterSourceDir).toBe('D:/角色图片')
   })
 
   it('starts in role studio and routes between views', () => {

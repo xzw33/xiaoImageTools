@@ -4,7 +4,7 @@
 
 ## 已实现功能
 
-- **角色拼图与结果编辑**：角色库管理（英文 / 中文 / 照片，照片上传自动裁切压缩为 320×320 JPEG）；前后缀设置；按 `+`、`，`、`,`、`、` 分隔的中文名单生成英文文本（未匹配显示“未知”）；生成拼接结果并在同一结果上继续编辑布局、背景、水印与输出；所有修改自动保存
+- **角色拼图与结果编辑**：角色库管理（英文 / 中文 / 照片，照片上传自动裁切压缩为 320×320 JPEG）；“选图”打开树状图片来源选择器，按文件夹层级分类展示缩略图并支持搜索、刷新，来源目录在偏好设置中指定（未设置时使用 `%APPDATA%/com.xiaotools.app/roster-source`）；前后缀设置；按 `+`、`，`、`,`、`、` 分隔的中文名单生成英文文本（未匹配显示“未知”）；生成拼接结果并在同一结果上继续编辑布局、背景、水印与输出；所有修改自动保存
 - **可调布局与画布**：支持竖向（每行 1 张）、横向（单行）、换行（可动态设置每行列数）；画布宽度/高度、间距、外边距与图片适应方式（适应 / 填充 / 拉伸）均可调整，修改布局后基于上次生成结果自动重算预览
 - **背景**：纯色（含透明度）、背景图片（透明度 + 铺放方式）、透明背景
 - **水印**：锚点 + 偏移 + 缩放 + 不透明度，支持预览中直接拖拽定位，支持平铺与旋转
@@ -45,7 +45,7 @@ src/
 ├── stores/        Pinia：composite / roster / capture / ui / update
 ├── components/    通用 UI（图标、折叠卡片、分段控件、滑块、开关等）
 ├── features/
-│   ├── roster/    角色拼图：角色库、名单生成、拼接结果预览舞台、布局设置面板
+│   ├── roster/    角色拼图：角色库、树状图片来源选择器、名单生成、拼接结果预览舞台、布局设置面板
 │   ├── composite/ 结果合成引擎：背景/水印/输出设置分区、预览导出 composable（服务角色拼图结果）
 │   ├── capture/   截图页、全屏框选窗口 CaptureOverlay、useCapture（全局快捷键）
 │   ├── history/   历史记录
@@ -65,6 +65,8 @@ AGENTS.md          AI 与开发者的架构约定、编码铁律与发布规范
 - `roster.json`：前后缀与角色列表（自动保存）
 - `roster-photos/`：裁切压缩后的 320×320 角色照片
 - `roster-tmp/`：透明底角色拼图缓存（PNG，供背景 / 水印合成）
+- `roster-source/`：默认角色图片来源目录（可在偏好设置中改用其他文件夹）
+- `roster-source-thumbs/`：图片来源选择器的 192×192 JPEG 缩略图缓存
 - `composite-tmp/`：未指定路径的最终导出图片与预览代理图
 
 ## 开发规范
@@ -77,7 +79,7 @@ AGENTS.md          AI 与开发者的架构约定、编码铁律与发布规范
 4. 数据不存在、格式错误时直接触发原生报错；
 5. 不做额外兼容处理，契约之外的情况一律不保证正常运行。
 
-需求写多少，代码就写多少，不额外加健壮性分支。新增功能后至少通过 `cargo test --workspace`、`npm run test`、`npm run build`。
+需求写多少，代码就写多少，不额外加健壮性分支。新增功能后至少通过 `cargo test --workspace`、`pnpm run test`、`pnpm run build`。
 
 ## 发布与自动更新
 
@@ -117,24 +119,26 @@ AGENTS.md          AI 与开发者的架构约定、编码铁律与发布规范
 
 ```bash
 TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/xiaoImageTools_updater.key" \
-TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" npm run tauri build
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" pnpm run tauri build
 ```
 
 产物位于 `target/release/bundle/nsis/`：`xiaoImageTools_<version>_x64-setup.exe` 与同名 `.sig`。
 
 ## 开发
 
+项目使用 pnpm 管理前端依赖，版本由 `package.json` 的 `packageManager` 字段指定。
+
 ```bash
-npm install
-npm run tauri dev      # 启动桌面应用（需 Rust 工具链）
+pnpm install
+pnpm run tauri dev     # 启动桌面应用（需 Rust 工具链）
 ```
 
 ## 测试与构建
 
 ```bash
 cargo test --workspace   # Rust 核心与 Tauri 适配层单测
-npm run test             # Vitest（坐标换算 / 校验 / Pinia store）
-npm run build            # vue-tsc 类型检查 + Vite 构建
+pnpm run test            # Vitest（坐标换算 / 校验 / Pinia store）
+pnpm run build           # vue-tsc 类型检查 + Vite 构建
 ```
 
 > Windows 上 Rust 工具链若未加入 PATH，请先将 `%USERPROFILE%\.cargo\bin` 加入 PATH。

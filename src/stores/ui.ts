@@ -8,6 +8,7 @@ export type ToastTone = 'info' | 'success' | 'error'
 
 const THEME_STORAGE_KEY = 'xiaotools.theme'
 const CLOSE_TO_TRAY_STORAGE_KEY = 'xiaotools.closeToTray'
+const ROSTER_SOURCE_STORAGE_KEY = 'xiaotools.rosterSourceDir'
 
 export const useUiStore = defineStore('ui', () => {
   const activeView = ref<ViewId>('roster')
@@ -15,6 +16,7 @@ export const useUiStore = defineStore('ui', () => {
   const sidebarCollapsed = ref(false)
   const theme = ref<ThemePreference>('dark')
   const closeToTray = ref(true)
+  const rosterSourceDir = ref<string | null>(null)
   const toast = ref<{ id: number; message: string; tone: ToastTone } | null>(null)
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -30,6 +32,13 @@ export const useUiStore = defineStore('ui', () => {
   try {
     const saved = localStorage.getItem(CLOSE_TO_TRAY_STORAGE_KEY)
     if (saved === 'true' || saved === 'false') closeToTray.value = saved === 'true'
+  } catch {
+    // 非浏览器环境忽略
+  }
+
+  try {
+    const saved = localStorage.getItem(ROSTER_SOURCE_STORAGE_KEY)
+    if (saved) rosterSourceDir.value = saved
   } catch {
     // 非浏览器环境忽略
   }
@@ -81,6 +90,16 @@ export const useUiStore = defineStore('ui', () => {
     syncCloseBehavior()
   }
 
+  function setRosterSourceDir(dir: string | null) {
+    rosterSourceDir.value = dir
+    try {
+      if (dir === null) localStorage.removeItem(ROSTER_SOURCE_STORAGE_KEY)
+      else localStorage.setItem(ROSTER_SOURCE_STORAGE_KEY, dir)
+    } catch {
+      // ignore
+    }
+  }
+
   function notify(message: string, tone: ToastTone = 'info') {
     toast.value = { id: ++toastId, message, tone }
     if (toastTimer) clearTimeout(toastTimer)
@@ -104,12 +123,14 @@ export const useUiStore = defineStore('ui', () => {
     sidebarCollapsed,
     theme,
     closeToTray,
+    rosterSourceDir,
     toast,
     applyTheme,
     setTheme,
     toggleTheme,
     syncCloseBehavior,
     setCloseToTray,
+    setRosterSourceDir,
     notify,
     dismissToast,
     goTo,

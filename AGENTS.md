@@ -33,16 +33,16 @@ Windows 桌面工具：角色拼图（角色库、名单生成、可调布局的
 ## 3. 常用命令
 
 ```bash
-npm install              # 安装前端依赖
-npm run tauri dev        # 启动桌面应用（需 Rust 工具链）
-npm run test             # Vitest 前端单测
-npm run build            # vue-tsc 类型检查 + Vite 构建
+pnpm install             # 安装前端依赖（版本见 package.json 的 packageManager）
+pnpm run tauri dev       # 启动桌面应用（需 Rust 工具链）
+pnpm run test            # Vitest 前端单测
+pnpm run build           # vue-tsc 类型检查 + Vite 构建
 cargo test --workspace   # Rust 核心与 Tauri 适配层单测
 ```
 
 Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加入 `PATH`。
 
-提交前至少运行：`cargo test --workspace`、`npm run test`、`npm run build`。新增核心逻辑需补充对应单测（Rust 放模块内 `#[cfg(test)]`，前端放 `__tests__/*.spec.ts`）。
+提交前至少运行：`cargo test --workspace`、`pnpm run test`、`pnpm run build`。新增核心逻辑需补充对应单测（Rust 放模块内 `#[cfg(test)]`，前端放 `__tests__/*.spec.ts`）。
 
 ## 4. 分层与职责
 
@@ -54,6 +54,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `layout.rs` / `composite.rs` / `watermark.rs` / `encode.rs`：网格布局、合成主流程、水印、编码（预览代理图长边 ≤ 800 WebP）。
 - `capture.rs`：`xcap` 截图、GDI BitBlt 回退；框选截图先捕获鼠标所在显示器，枚举该显示器内可见应用窗口并按像素矩形裁剪输出 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
+- `roster_source.rs`：递归扫描角色图片来源目录，返回相对文件夹层级与缓存缩略图；默认目录为应用数据目录下的 `roster-source/`。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
 ### src-tauri（Tauri 薄适配层）
@@ -71,7 +72,7 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - 一律使用 `<script setup lang="ts">` + Composition API，路径别名 `@/` 指向 `src/`。
 - `src/stores/`（Pinia setup store）：`composite`、`capture`、`roster`、`ui`、`update`。
 - `src/features/`：每个功能由视图（`main`）、右侧面板（`panel`）、可选顶栏操作（`actions`）及 composable 组成。
-- `src/features/roster/`：角色拼图视图、拼接结果预览舞台、布局设置面板；结果通过 `useCompositeStore` 复用背景/水印/输出设置分区与预览导出 composable。
+- `src/features/roster/`：角色拼图视图、树状角色图片来源选择器（`RolePhotoPicker.vue`、`useRosterSource.ts`）、拼接结果预览舞台、布局设置面板；结果通过 `useCompositeStore` 复用背景/水印/输出设置分区与预览导出 composable。来源覆盖路径保存在 `localStorage` 的 `xiaotools.rosterSourceDir`，未设置时由 Rust 解析到默认目录。
 - 前端调用后端统一通过 composable / store 封装（如 `useComposite.ts`、`useCapture.ts`），组件内不散落裸 `invoke`。
 - 预览图通过 Tauri asset 协议 URL 加载（`convertFileSrc`），禁止 base64 / 像素数组过 IPC。
 
@@ -103,6 +104,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `roster.json`：角色库前后缀与角色列表
 - `roster-photos/`：裁切压缩后的 320×320 角色照片
 - `roster-tmp/`：透明底角色拼图缓存（PNG，布局调整时重新生成）
+- `roster-source/`：默认角色图片来源目录；角色管理中的选择器递归读取该目录（或设置页指定的来源目录）下的图片
+- `roster-source-thumbs/`：角色图片来源选择器的 192×192 JPEG 缩略图缓存
 - `composite-tmp/`：未指定路径的最终导出图片与预览代理图
 
 注意：产品可见名称为 **xiaoImageTools**；`identifier`（`com.xiaotools.app`）、Rust crate 名（`xiaotools-core`、`xiaotools_lib`）与 `localStorage` 键名是内部标识，保留不变以兼容已有数据与更新链路。

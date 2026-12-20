@@ -170,6 +170,26 @@ pub struct RosterGenerateResult {
     pub unknown_names: Vec<String>,
 }
 
+// ─────────────── 角色照片来源 ───────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterSourceListing {
+    pub dir: String,
+    pub images: Vec<RosterSourceImage>,
+    pub skipped: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterSourceImage {
+    pub path: String,
+    pub file_name: String,
+    /// 相对于来源根目录的文件夹名称；根目录直接图片为空数组。
+    pub folder_segments: Vec<String>,
+    pub thumbnail_path: String,
+}
+
 // ─────────────── 框选截图 ───────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

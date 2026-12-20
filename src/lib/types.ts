@@ -212,3 +212,17 @@ export interface RosterGenerateResult {
   total: number
   unknownNames: string[]
 }
+
+export interface RosterSourceImage {
+  path: string
+  fileName: string
+  /** 相对于来源根目录的文件夹名称；根目录直接图片为空数组 */
+  folderSegments: string[]
+  thumbnailPath: string
+}
+
+export interface RosterSourceListing {
+  dir: string
+  images: RosterSourceImage[]
+  skipped: number
+}

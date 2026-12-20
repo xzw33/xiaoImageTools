@@ -116,6 +116,8 @@ pub fn run() {
             commands::save_roster,
             commands::import_roster_photo,
             commands::remove_roster_photo,
+            commands::resolve_roster_source_dir,
+            commands::list_roster_source_images,
             commands::generate_roster,
         ])
         .run(tauri::generate_context!())

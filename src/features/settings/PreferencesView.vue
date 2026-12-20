@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
+import { chooseRosterSourceDir, resolveRosterSourceDir } from '@/features/roster/useRosterSource'
 import { useUiStore } from '@/stores/ui'
 import type { ThemePreference } from '@/lib/types'
+import { normalizeCompositeError } from '@/lib/types'
 
 const ui = useUiStore()
 const closeToTray = computed({
@@ -15,10 +17,115 @@ const themes: { value: ThemePreference; title: string; description: string }[] =
   { value: 'dark', title: '深色模式', description: '低亮度界面，适合长时间处理图片' },
   { value: 'light', title: '浅色模式', description: '明亮清爽，适合光线充足的环境' },
 ]
+
+const resolvedSourceDir = ref('')
+const sourceDirLoading = ref(false)
+const sourceDirError = ref<string | null>(null)
+const choosingSourceDir = ref(false)
+let sourceResolveSeq = 0
+
+const shownSourceDir = computed(() => resolvedSourceDir.value || ui.rosterSourceDir || '')
+const sourceDirLabel = computed(() => {
+  if (sourceDirLoading.value) return '正在读取目录…'
+  if (shownSourceDir.value) return shownSourceDir.value
+  return '使用默认来源目录'
+})
+
+async function refreshRosterSourceDir() {
+  const seq = ++sourceResolveSeq
+  sourceDirLoading.value = true
+  sourceDirError.value = null
+  try {
+    const dir = await resolveRosterSourceDir(ui.rosterSourceDir)
+    if (seq !== sourceResolveSeq) return
+    resolvedSourceDir.value = dir
+  } catch (e) {
+    if (seq !== sourceResolveSeq) return
+    resolvedSourceDir.value = ''
+    sourceDirError.value = normalizeCompositeError(e).message
+  } finally {
+    if (seq === sourceResolveSeq) sourceDirLoading.value = false
+  }
+}
+
+watch(
+  () => ui.rosterSourceDir,
+  () => {
+    void refreshRosterSourceDir()
+  },
+  { immediate: true },
+)
+
+async function chooseRosterSource() {
+  choosingSourceDir.value = true
+  try {
+    const dir = await chooseRosterSourceDir()
+    if (dir !== null) ui.setRosterSourceDir(dir)
+  } catch (e) {
+    ui.notify(`选择图片来源文件夹失败：${normalizeCompositeError(e).message}`, 'error')
+  } finally {
+    choosingSourceDir.value = false
+  }
+}
+
+function restoreDefaultSourceDir() {
+  ui.setRosterSourceDir(null)
+}
 </script>
 
 <template>
   <div class="page-view">
+    <section class="page-section">
+      <div class="page-section-head">
+        <div>
+          <h3>角色图片来源</h3>
+          <p>“角色管理”里的图片选择器会递归读取该文件夹，并按子文件夹层级分类展示。</p>
+        </div>
+      </div>
+      <div class="source-dir-card">
+        <div class="source-dir-head">
+          <div>
+            <strong>来源文件夹</strong>
+            <span>只读取图片，不会修改或删除来源目录里的文件。</span>
+          </div>
+          <span class="tag">{{ ui.rosterSourceDir === null ? '默认' : '自定义' }}</span>
+        </div>
+        <div class="path-box" :class="{ empty: !shownSourceDir }" :title="shownSourceDir">
+          <AppIcon name="folder" :size="15" />
+          <span class="path-text">{{ sourceDirLabel }}</span>
+        </div>
+        <p v-if="sourceDirError" class="source-dir-error">
+          <AppIcon name="alert" :size="13" />
+          <span>{{ sourceDirError }}</span>
+        </p>
+        <p v-else class="field-hint">
+          支持 PNG、JPEG、WebP、BMP，并递归扫描所有子文件夹；未设置时使用
+          <code>%APPDATA%/com.xiaotools.app/roster-source</code>。
+        </p>
+        <div class="path-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="choosingSourceDir"
+            @click="chooseRosterSource"
+          >
+            <AppIcon name="folder" :size="14" />{{
+              choosingSourceDir ? '选择中…' : '选择文件夹…'
+            }}
+          </button>
+          <button
+            v-if="ui.rosterSourceDir !== null"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="sourceDirLoading"
+            @click="restoreDefaultSourceDir"
+          >
+            <AppIcon name="refresh" :size="14" />恢复默认
+          </button>
+        </div>
+      </div>
+    </section>
+
     <section class="page-section">
       <div class="page-section-head">
         <div>
