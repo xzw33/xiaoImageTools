@@ -2,12 +2,15 @@
 import { computed, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
+import SourceFolderDialog from '@/features/downloads/SourceFolderDialog.vue'
 import { chooseRosterSourceDir, resolveRosterSourceDir } from '@/features/roster/useRosterSource'
+import { useDownloadsStore } from '@/stores/downloads'
 import { useUiStore } from '@/stores/ui'
 import type { ThemePreference } from '@/lib/types'
 import { normalizeCompositeError } from '@/lib/types'
 
 const ui = useUiStore()
+const folderStore = useDownloadsStore()
 const closeToTray = computed({
   get: () => ui.closeToTray,
   set: (enabled: boolean) => ui.setCloseToTray(enabled),
@@ -22,6 +25,8 @@ const resolvedSourceDir = ref('')
 const sourceDirLoading = ref(false)
 const sourceDirError = ref<string | null>(null)
 const choosingSourceDir = ref(false)
+const openingFolderDialog = ref(false)
+const showFolderDialog = ref(false)
 let sourceResolveSeq = 0
 
 const shownSourceDir = computed(() => resolvedSourceDir.value || ui.rosterSourceDir || '')
@@ -71,6 +76,21 @@ async function chooseRosterSource() {
 function restoreDefaultSourceDir() {
   ui.setRosterSourceDir(null)
 }
+
+async function openCreateFolderDialog() {
+  if (openingFolderDialog.value) return
+  openingFolderDialog.value = true
+  try {
+    await folderStore.refreshSourceRoot()
+    if (folderStore.sourceRootError) {
+      ui.notify(`无法打开来源文件夹：${folderStore.sourceRootError}`, 'error')
+      return
+    }
+    showFolderDialog.value = true
+  } finally {
+    openingFolderDialog.value = false
+  }
+}
 </script>
 
 <template>
@@ -114,6 +134,22 @@ function restoreDefaultSourceDir() {
             }}
           </button>
           <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="
+              sourceDirLoading ||
+              choosingSourceDir ||
+              openingFolderDialog ||
+              !resolvedSourceDir ||
+              Boolean(sourceDirError)
+            "
+            @click="openCreateFolderDialog"
+          >
+            <AppIcon name="plus" :size="14" />{{
+              openingFolderDialog ? '读取中…' : '新建文件夹…'
+            }}
+          </button>
+          <button
             v-if="ui.rosterSourceDir !== null"
             type="button"
             class="btn btn-ghost btn-sm"
@@ -125,6 +161,14 @@ function restoreDefaultSourceDir() {
         </div>
       </div>
     </section>
+
+    <SourceFolderDialog
+      v-if="showFolderDialog"
+      title="在来源文件夹中创建文件夹"
+      confirm-label="完成"
+      @cancel="showFolderDialog = false"
+      @confirm="showFolderDialog = false"
+    />
 
     <section class="page-section">
       <div class="page-section-head">

@@ -54,7 +54,7 @@ const lastCheckedLabel = computed(() => {
         <div class="update-panel-row">
           <div>
             <div class="field-label">当前版本</div>
-            <p class="field-hint">xiaoImageTools v{{ update.currentVersion || '0.2.3' }}</p>
+            <p class="field-hint">xiaoImageTools v{{ update.currentVersion || '0.2.4' }}</p>
           </div>
           <span class="tag" :class="statusTone">{{ statusLabel }}</span>
         </div>
@@ -117,7 +117,7 @@ const lastCheckedLabel = computed(() => {
 
     <SectionCard title="模块结构" icon="layers">
       <div class="tree">
-        <div><strong>crates/core</strong><span>布局 · 合成 · 水印 · 编码 · 截图</span></div>
+        <div><strong>crates/core</strong><span>布局 · 合成 · 水印 · 编码 · 截图 · 下载脚本</span></div>
         <div><strong>src-tauri</strong><span>薄适配层 · commands · JobRegistry</span></div>
         <div><strong>src</strong><span>features · stores · composables · UI</span></div>
       </div>

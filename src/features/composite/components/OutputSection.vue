@@ -5,10 +5,13 @@ import SectionCard from '@/components/SectionCard.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import SliderField from '@/components/SliderField.vue'
 import { useCompositeStore } from '@/stores/composite'
+import { useRosterStore } from '@/stores/roster'
 import type { OutputFormat } from '@/lib/types'
+import { defaultOutputFileStem, validateOutputFileStem } from '@/lib/validators'
 import { pickOutputPath } from '../useComposite'
 
 const store = useCompositeStore()
+const roster = useRosterStore()
 const output = computed(() => store.config.output)
 
 const formatOptions: { label: string; value: OutputFormat }[] = [
@@ -30,6 +33,11 @@ function replaceExtension(path: string, ext: string): string {
   return `${path}.${ext}`
 }
 
+function replaceFileName(path: string, fileName: string): string {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  return slash >= 0 ? `${path.slice(0, slash + 1)}${fileName}` : fileName
+}
+
 const format = computed({
   get: () => output.value.format,
   set: (next: OutputFormat) => {
@@ -43,6 +51,40 @@ const format = computed({
     }
   },
 })
+
+const outputExtension = computed(() => (output.value.format === 'jpeg' ? 'jpg' : output.value.format))
+
+function syncOutputPathFileName(stem: string) {
+  if (!output.value.path) return
+  if (validateOutputFileStem(stem) === null) {
+    output.value.path = replaceFileName(output.value.path, `${stem}.${outputExtension.value}`)
+  }
+}
+
+const fileStem = computed({
+  get: () => output.value.fileStem ?? '',
+  set: (value: string) => {
+    if (value === '') {
+      store.outputFileStemCustom = false
+      output.value.path = undefined
+      output.value.fileStem = defaultOutputFileStem(roster.inputText)
+      return
+    }
+    store.outputFileStemCustom = true
+    output.value.fileStem = value
+    syncOutputPathFileName(value)
+  },
+})
+
+const fileStemError = computed(() =>
+  output.value.fileStem === undefined ? null : validateOutputFileStem(output.value.fileStem),
+)
+
+function commitFileStem() {
+  const current = output.value.fileStem ?? ''
+  const trimmed = current.trim()
+  if (trimmed !== current) fileStem.value = trimmed
+}
 
 const quality = computed({
   get: () => output.value.quality ?? 90,
@@ -63,11 +105,13 @@ const outputDir = computed(() => {
 
 function clearPath() {
   output.value.path = undefined
+  store.outputFileStemCustom = false
+  output.value.fileStem = defaultOutputFileStem(roster.inputText)
 }
 </script>
 
 <template>
-  <SectionCard title="输出" subtitle="格式、质量与保存位置" icon="save">
+  <SectionCard title="输出" subtitle="格式、文件名、质量与保存位置" icon="save">
     <div class="field">
       <div class="field-head"><label class="field-label">图片格式</label></div>
       <SegmentedControl v-model="format" :options="formatOptions" />
@@ -80,6 +124,30 @@ function clearPath() {
         <span class="field-meta">1 – 100</span>
       </div>
       <SliderField v-model="quality" :min="1" :max="100" :step="1" suffix="%" />
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <label class="field-label" for="collage-output-file-name">图片文件名</label>
+        <span class="field-meta">不含扩展名</span>
+      </div>
+      <div class="input-unit output-file-name">
+        <input
+          id="collage-output-file-name"
+          v-model="fileStem"
+          type="text"
+          maxlength="200"
+          placeholder="留空自动生成"
+          spellcheck="false"
+          autocomplete="off"
+          @blur="commitFileStem"
+        />
+        <span>.{{ outputExtension }}</span>
+      </div>
+      <p v-if="fileStemError" class="field-hint output-name-error">{{ fileStemError }}</p>
+      <p v-else class="field-hint">
+        默认跟随“中文名称（用 + 或逗号分隔）”填入的值，可手动修改；中文名称为空时自动生成。已选择“保存位置”时会同步修改该位置中的文件名。
+      </p>
     </div>
 
     <div class="field">
@@ -98,7 +166,7 @@ function clearPath() {
         </button>
         <button v-if="outputPath" type="button" class="btn btn-ghost btn-sm" @click="clearPath">恢复自动</button>
       </div>
-      <p class="field-hint">留空时保存到 <code>%APPDATA%/com.xiaotools.app/composite-tmp</code>，文件名自动生成。</p>
+      <p class="field-hint">留空时保存到 <code>%APPDATA%/com.xiaotools.app/composite-tmp</code>，文件名使用上方设置（留空则自动生成）。</p>
     </div>
   </SectionCard>
 </template>

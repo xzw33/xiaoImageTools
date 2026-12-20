@@ -4,7 +4,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { useCompositeStore } from '@/stores/composite'
 import { useUiStore } from '@/stores/ui'
-import { validateCompositeConfig } from '@/lib/validators'
+import { validateCompositeConfig, validateOutputFileStem } from '@/lib/validators'
 import { normalizeCompositeError } from '@/lib/types'
 import type { CompositeResult, ProgressEvent, Size } from '@/lib/types'
 
@@ -240,12 +240,23 @@ export async function pickOutputPath(): Promise<void> {
     const store = useCompositeStore()
     const format = store.config.output.format
     const ext = format === 'jpeg' ? 'jpg' : format
+    const configuredStem = store.config.output.fileStem
+    const stem =
+      configuredStem && validateOutputFileStem(configuredStem) === null
+        ? configuredStem
+        : 'xiaoImageTools-collage'
     const path = await save({
       title: '选择导出位置',
-      defaultPath: `xiaoImageTools-collage.${ext}`,
+      defaultPath: `${stem}.${ext}`,
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     })
-    if (path) store.config.output.path = path
+    if (path) {
+      store.config.output.path = path
+      const name = path.split(/[\\/]/).pop() ?? ''
+      const dot = name.lastIndexOf('.')
+      store.config.output.fileStem = dot > 0 ? name.slice(0, dot) : name
+      store.outputFileStemCustom = true
+    }
   } catch (e) {
     ui.notify(`选择导出位置失败：${normalizeCompositeError(e).message}`, 'error')
   }

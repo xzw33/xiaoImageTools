@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,6 +97,9 @@ pub struct OutputConfig {
     pub format: OutputFormat,
     pub quality: Option<u8>,
     pub path: Option<PathBuf>,
+    /// 使用默认输出目录时的文件名（不含扩展名）；为空时使用随机名。
+    #[serde(default)]
+    pub file_stem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +192,123 @@ pub struct RosterSourceImage {
     /// 相对于来源根目录的文件夹名称；根目录直接图片为空数组。
     pub folder_segments: Vec<String>,
     pub thumbnail_path: String,
+}
+
+// ─────────────── 脚本管理与图片下载 ───────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptInfo {
+    pub id: String,
+    pub name: String,
+    pub file_name: String,
+    pub source_url: String,
+    pub allowed_hosts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptLibrary {
+    #[serde(default)]
+    pub scripts: Vec<ScriptInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDownloadImage {
+    pub url: String,
+    pub file_name: String,
+    #[serde(default)]
+    pub headers: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDownloadGroup {
+    pub name: String,
+    pub images: Vec<ImageDownloadImage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDownloadPayload {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    pub groups: Vec<ImageDownloadGroup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedDownloadPayload {
+    pub id: String,
+    pub payload: ImageDownloadPayload,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadTargetCheck {
+    pub missing_folders: Vec<String>,
+    pub conflicts: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadSummary {
+    pub succeeded: u32,
+    pub skipped: u32,
+    pub failed: u32,
+    pub elapsed_ms: u64,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceFolderEntry {
+    pub name: String,
+    pub segments: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadOperation {
+    Parse,
+    Download,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadFileOutcome {
+    Succeeded,
+    Skipped,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DownloadEvent {
+    Started {
+        operation: DownloadOperation,
+        total_files: u32,
+    },
+    Progress {
+        message: String,
+    },
+    File {
+        group_name: String,
+        file_name: String,
+        outcome: DownloadFileOutcome,
+        message: Option<String>,
+    },
+    Done {
+        succeeded: u32,
+        skipped: u32,
+        failed: u32,
+        elapsed_ms: u64,
+        cancelled: bool,
+    },
 }
 
 // ─────────────── 框选截图 ───────────────
@@ -333,13 +454,14 @@ mod tests {
                 "opacity": 0.8,
                 "tiling": { "spacingX": 24, "spacingY": 24, "angle": -15 }
             },
-            "output": { "format": "webp", "quality": 90 },
+            "output": { "format": "webp", "quality": 90, "fileStem": "角色总览" },
             "previewOnly": true
         });
         let config: CompositeConfig = serde_json::from_value(json).unwrap();
         assert!(config.preview_only);
         assert_eq!(config.layout.columns, 2);
         assert_eq!(config.output.format, OutputFormat::WebP);
+        assert_eq!(config.output.file_stem.as_deref(), Some("角色总览"));
         let wm = config.watermark.unwrap();
         assert_eq!(wm.anchor, Anchor::BottomRight);
         assert_eq!(wm.offset, Offset { x: 10, y: 20 });
@@ -354,6 +476,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(jpeg.output.format, OutputFormat::Jpeg);
+        assert!(jpeg.output.file_stem.is_none());
         assert!(matches!(jpeg.background, Background::Image { .. }));
     }
 

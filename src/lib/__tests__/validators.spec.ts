@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CompositeConfig } from '../types'
-import { clamp, validateCompositeConfig } from '../validators'
+import {
+  clamp,
+  defaultOutputFileStem,
+  validateCompositeConfig,
+  validateOutputFileStem,
+} from '../validators'
 
 function validConfig(): CompositeConfig {
   return {
@@ -103,6 +108,19 @@ describe('validateCompositeConfig', () => {
     config.output = { format: 'png', quality: 101 }
     expect(validateCompositeConfig(config)).toEqual([])
   })
+
+  it('validates a custom output file stem', () => {
+    const config = validConfig()
+    config.output = { format: 'png', quality: 90, fileStem: '角色总览' }
+    expect(validateCompositeConfig(config)).toEqual([])
+
+    for (const invalid of ['', 'a/b', 'CON', '角色.png', '名称 ', '名称.']) {
+      config.output.fileStem = invalid
+      expect(validateCompositeConfig(config).map((i) => i.field)).toContain('output.fileStem')
+    }
+    expect(validateOutputFileStem('v1.2')).toBeNull()
+    expect(validateOutputFileStem('collage 2026')).toBeNull()
+  })
 })
 
 describe('clamp', () => {
@@ -112,5 +130,14 @@ describe('clamp', () => {
     expect(clamp(50, 0, 10)).toBe(10)
     expect(clamp(Number.NaN, 2, 10)).toBe(2)
     expect(clamp(Number.NaN, 2, 10, 7)).toBe(7)
+  })
+})
+
+describe('defaultOutputFileStem', () => {
+  it('uses the roster name input as the default filename stem', () => {
+    expect(defaultOutputFileStem(' 菲比+洛可可 ')).toBe('菲比+洛可可')
+    expect(defaultOutputFileStem('菲比，洛可可')).toBe('菲比，洛可可')
+    expect(defaultOutputFileStem('   \n ')).toBeUndefined()
+    expect(defaultOutputFileStem('')).toBeUndefined()
   })
 })

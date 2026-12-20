@@ -6,6 +6,10 @@ import CapturePanel from '@/features/capture/CapturePanel.vue'
 import CaptureView from '@/features/capture/CaptureView.vue'
 import HistoryPanel from '@/features/history/HistoryPanel.vue'
 import HistoryView from '@/features/history/HistoryView.vue'
+import DownloadPanel from '@/features/downloads/DownloadPanel.vue'
+import DownloadView from '@/features/downloads/DownloadView.vue'
+import ScriptManagerPanel from '@/features/scripts/ScriptManagerPanel.vue'
+import ScriptManagerView from '@/features/scripts/ScriptManagerView.vue'
 import AboutPanel from '@/features/settings/AboutPanel.vue'
 import AboutView from '@/features/settings/AboutView.vue'
 import PreferencesPanel from '@/features/settings/PreferencesPanel.vue'
@@ -60,6 +64,26 @@ export const NAV_ITEMS: NavItem[] = [
     main: HistoryView,
     panel: HistoryPanel,
     panelTitle: '记录设置',
+  },
+  {
+    id: 'scripts',
+    label: '脚本管理',
+    description: '上传、替换、编辑与删除应用内的下载脚本',
+    icon: 'code',
+    group: '创作',
+    main: ScriptManagerView,
+    panel: ScriptManagerPanel,
+    panelTitle: '脚本设置',
+  },
+  {
+    id: 'downloads',
+    label: '图片下载',
+    description: '选择脚本执行，接收标准 JSON 并下载图片',
+    icon: 'download',
+    group: '创作',
+    main: DownloadView,
+    panel: DownloadPanel,
+    panelTitle: '下载设置',
   },
   {
     id: 'preferences',

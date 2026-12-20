@@ -3,13 +3,16 @@ use std::time::Instant;
 
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use xiaotools_core::contract::{
-    CaptureOverlayContext, CompositeConfig, CompositeResult, ProgressEvent,
+    CaptureOverlayContext, CompositeConfig, CompositeResult, DownloadEvent, DownloadOperation,
+    DownloadSummary, DownloadTargetCheck, PreparedDownloadPayload, ProgressEvent, ScriptLibrary,
+    SourceFolderEntry,
 };
 use xiaotools_core::error::CompositeError;
 
-use crate::state::{CaptureOverlayState, CloseBehaviorState, JobRegistry};
+use crate::state::{CaptureOverlayState, CloseBehaviorState, DownloadState, JobRegistry};
 
 /// 多图合成（预览与导出共用）。所有 CPU/IO 密集工作都在阻塞线程池中执行。
 #[tauri::command]
@@ -284,9 +287,249 @@ pub async fn generate_roster(
 ) -> Result<xiaotools_core::contract::RosterGenerateResult, CompositeError> {
     tauri::async_runtime::spawn_blocking(move || xiaotools_core::roster::generate(&input))
         .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+#[tauri::command]
+pub async fn load_script_library() -> Result<ScriptLibrary, CompositeError> {
+    tauri::async_runtime::spawn_blocking(xiaotools_core::scripts::load_library)
+        .await
         .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
 }
 
+#[tauri::command]
+pub async fn upload_script(
+    name: String,
+    source_url: String,
+    allowed_hosts: Vec<String>,
+    source_path: String,
+    state: State<'_, DownloadState>,
+) -> Result<ScriptLibrary, CompositeError> {
+    state.ensure_idle()?;
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::scripts::upload_script(
+            &name,
+            &source_url,
+            &allowed_hosts,
+            std::path::Path::new(&source_path),
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    state.clear_payloads()?;
+    Ok(library)
+}
+
+#[tauri::command]
+pub async fn replace_script(
+    script_id: String,
+    source_path: String,
+    state: State<'_, DownloadState>,
+) -> Result<ScriptLibrary, CompositeError> {
+    state.ensure_idle()?;
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::scripts::replace_script_source(
+            &script_id,
+            std::path::Path::new(&source_path),
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    state.clear_payloads()?;
+    Ok(library)
+}
+
+#[tauri::command]
+pub async fn update_script_metadata(
+    script_id: String,
+    name: String,
+    source_url: String,
+    allowed_hosts: Vec<String>,
+    state: State<'_, DownloadState>,
+) -> Result<ScriptLibrary, CompositeError> {
+    state.ensure_idle()?;
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::scripts::update_script_metadata(
+            &script_id,
+            &name,
+            &source_url,
+            &allowed_hosts,
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    state.clear_payloads()?;
+    Ok(library)
+}
+
+#[tauri::command]
+pub async fn remove_script(
+    script_id: String,
+    state: State<'_, DownloadState>,
+) -> Result<ScriptLibrary, CompositeError> {
+    state.ensure_idle()?;
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::scripts::remove_script(&script_id)
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    state.clear_payloads()?;
+    Ok(library)
+}
+
+#[tauri::command]
+pub async fn run_script(
+    script_id: String,
+    job_id: String,
+    on_progress: Channel<DownloadEvent>,
+    state: State<'_, DownloadState>,
+) -> Result<PreparedDownloadPayload, CompositeError> {
+    let token = state.begin(&job_id)?;
+    let _ = on_progress.send(DownloadEvent::Started {
+        operation: DownloadOperation::Parse,
+        total_files: 0,
+    });
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::scripts::run_script(&script_id, &token)
+    })
+    .await;
+    state.finish(&job_id);
+    let prepared = joined.map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    let file_count = prepared
+        .payload
+        .groups
+        .iter()
+        .map(|group| group.images.len() as u32)
+        .sum();
+    let payload = state.insert_payload(prepared)?;
+    let _ = on_progress.send(DownloadEvent::Done {
+        succeeded: file_count,
+        skipped: 0,
+        failed: 0,
+        elapsed_ms: 0,
+        cancelled: false,
+    });
+    Ok(payload)
+}
+
+#[tauri::command]
+pub async fn check_download_target(
+    payload_id: String,
+    configured_dir: Option<String>,
+    destination_segments: Vec<String>,
+    group_names: Vec<String>,
+    state: State<'_, DownloadState>,
+) -> Result<DownloadTargetCheck, CompositeError> {
+    state.ensure_idle()?;
+    let stored = state.get_payload(&payload_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::downloads::check_download_target(
+            configured_dir.as_deref().map(std::path::Path::new),
+            &stored.payload,
+            &destination_segments,
+            &group_names,
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+#[tauri::command]
+pub async fn start_download(
+    payload_id: String,
+    job_id: String,
+    configured_dir: Option<String>,
+    destination_segments: Vec<String>,
+    group_names: Vec<String>,
+    overwrite: bool,
+    on_progress: Channel<DownloadEvent>,
+    state: State<'_, DownloadState>,
+) -> Result<DownloadSummary, CompositeError> {
+    let stored = state.get_payload(&payload_id)?;
+    let token = state.begin(&job_id)?;
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        let mut emit = |event: DownloadEvent| {
+            let _ = on_progress.send(event);
+        };
+        xiaotools_core::downloads::download_payload(
+            configured_dir.as_deref().map(std::path::Path::new),
+            &stored.payload,
+            &stored.allowed_hosts,
+            &destination_segments,
+            &group_names,
+            overwrite,
+            &token,
+            &mut emit,
+        )
+    })
+    .await;
+    state.finish(&job_id);
+    joined.map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+#[tauri::command]
+pub fn cancel_download(job_id: String, state: State<'_, DownloadState>) -> Result<(), CompositeError> {
+    state.cancel(&job_id)
+}
+
+#[tauri::command]
+pub async fn list_source_folders(
+    configured_dir: Option<String>,
+    parent_segments: Vec<String>,
+) -> Result<Vec<SourceFolderEntry>, CompositeError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::downloads::list_source_folders(
+            configured_dir.as_deref().map(std::path::Path::new),
+            &parent_segments,
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+#[tauri::command]
+pub async fn create_source_folder(
+    configured_dir: Option<String>,
+    parent_segments: Vec<String>,
+    name: String,
+) -> Result<SourceFolderEntry, CompositeError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::downloads::create_source_folder(
+            configured_dir.as_deref().map(std::path::Path::new),
+            &parent_segments,
+            &name,
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))?
+}
+
+#[tauri::command]
+pub async fn open_source_folder(
+    configured_dir: Option<String>,
+    app: tauri::AppHandle,
+) -> Result<(), CompositeError> {
+    let root = tauri::async_runtime::spawn_blocking(move || {
+        xiaotools_core::roster_source::resolve_source_dir(
+            configured_dir.as_deref().map(std::path::Path::new),
+        )
+    })
+    .await
+    .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    app.opener()
+        .open_path(root.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|e| CompositeError::io(format!("打开来源文件夹失败：{e}")))
+}
+
+#[tauri::command]
+pub async fn open_download_scripts_dir(app: tauri::AppHandle) -> Result<(), CompositeError> {
+    let dir = tauri::async_runtime::spawn_blocking(xiaotools_core::scripts::scripts_dir)
+        .await
+        .map_err(|e| CompositeError::io(format!("task join error: {e}")))??;
+    app.opener()
+        .open_path(dir.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|e| CompositeError::io(format!("打开脚本目录失败：{e}")))
+}
 /// 同步关闭主窗口的行为偏好：true 隐藏至托盘，false 直接退出。
 #[tauri::command]
 pub fn set_close_behavior(

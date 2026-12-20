@@ -1,7 +1,7 @@
 mod commands;
 mod state;
 
-use state::{CaptureOverlayState, CloseBehaviorState, JobRegistry};
+use state::{CaptureOverlayState, CloseBehaviorState, DownloadState, JobRegistry};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -54,6 +54,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .manage(JobRegistry::default())
+        .manage(DownloadState::default())
         .manage(CaptureOverlayState::default())
         .manage(CloseBehaviorState::default())
         .plugin(tauri_plugin_dialog::init())
@@ -119,6 +120,19 @@ pub fn run() {
             commands::resolve_roster_source_dir,
             commands::list_roster_source_images,
             commands::generate_roster,
+            commands::load_script_library,
+            commands::upload_script,
+            commands::replace_script,
+            commands::update_script_metadata,
+            commands::remove_script,
+            commands::run_script,
+            commands::check_download_target,
+            commands::start_download,
+            commands::cancel_download,
+            commands::list_source_folders,
+            commands::create_source_folder,
+            commands::open_source_folder,
+            commands::open_download_scripts_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running xiaoImageTools");

@@ -3,7 +3,14 @@ import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import type { ThemePreference } from '@/lib/types'
 
-export type ViewId = 'roster' | 'capture' | 'history' | 'preferences' | 'about'
+export type ViewId =
+  | 'roster'
+  | 'capture'
+  | 'scripts'
+  | 'downloads'
+  | 'history'
+  | 'preferences'
+  | 'about'
 export type ToastTone = 'info' | 'success' | 'error'
 
 const THEME_STORAGE_KEY = 'xiaotools.theme'

@@ -55,6 +55,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `capture.rs`：`xcap` 截图、GDI BitBlt 回退；框选截图先捕获鼠标所在显示器，枚举该显示器内可见应用窗口并按像素矩形裁剪输出 PNG。
 - `roster.rs`：角色库解析、英文文本生成、可调布局与画布尺寸的透明底拼图、照片导入、持久化。
 - `roster_source.rs`：递归扫描角色图片来源目录，返回相对文件夹层级与缓存缩略图；默认目录为应用数据目录下的 `roster-source/`。
+- `scripts/`：脚本库与执行器。`store.rs` 管理 `scripts.json` 与 `download-scripts/`，`runner.rs` 用 QuickJS 执行 `plan(ctx)`，`payload.rs` 校验标准返回格式（`schemaVersion: 1`、`groups[].images[]`）。脚本只能通过受控 `ctx` 读取所属脚本白名单内的 HTTPS 内容，不能直接写文件或调用系统能力；脚本不负责下载。
+- `downloads/`：只负责图片下载。`folders.rs` 校验来源目录内子文件夹路径；`http.rs` 负责域名白名单、HTTPS/公网校验、限速与单文件下载（也被脚本沙箱复用）；`engine.rs` 只接受校验后的 `ImageDownloadPayload`，按组/文件名执行目标检查、覆盖/跳过/取消/进度，不执行脚本、不解析网页。
 - `lib.rs`：`APP_IDENTIFIER = "com.xiaotools.app"` 与 `app_data_root()`。
 
 ### src-tauri（Tauri 薄适配层）
@@ -64,15 +66,18 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `state.rs`：`JobRegistry`（`jobId` → `CancellationToken`）。
 - CPU/IO 密集工作必须放入 `tauri::async_runtime::spawn_blocking`。
 - 新增 command 需在 `src-tauri/src/lib.rs` 的 `invoke_handler` 注册；新增插件或系统能力需同步 `src-tauri/capabilities/default.json`。
+- 下载任务由 `DownloadState` 管理：同时只允许一个脚本执行或下载任务，标准 payload 按 `payloadId` 保存在进程内，脚本上传/编辑/替换/删除会清空 payload；命令不得绕过 `crate::scripts` 的沙箱/格式规则或 `crate::downloads` 的域名、路径和覆盖规则。
 - 窗口外观由 `sync_window_chrome` 控制：深色主题设置 DWM 标题栏配色，必须与 `src/assets/main.css` 的深色背景令牌一致；浅色主题保持系统默认标题栏，不覆盖背景色。
 - 框选截图窗口 label 为 `capture-overlay`（`main.ts` 按 `?captureOverlay=1` 挂载 `CaptureOverlay.vue`），权限已在 `capabilities/default.json` 的 `windows` 中登记。热启动链路：`lib.rs` setup 中延迟约 1.5 秒经 `run_on_main_thread` 调用 `commands::prewarm_capture_overlay` 在主线程预创建并加载隐藏窗口（WebView2 控件创建必须在主线程），把冷启动移出快捷键路径；`start_capture_selection` 抓帧写入 `CaptureOverlayState`、`set_position`/`set_size` 到目标显示器后 `emit_to("capture-overlay", "capture-overlay:activate")`；前端监听该事件调用 `activate()` 拉取 context、重置交互状态，图片就绪后由 `show_capture_overlay` 显示并聚焦。截图窗口常驻复用：`close_capture_overlay` 与 `on_window_event` 的 `CloseRequested` 拦截都改为 `hide()` 而非销毁；前端 `onMounted` 主动探测 state 兜底事件丢失，预热态保持隐藏不弹出。耗时用 `eprintln!` / `console.debug` 记录。
 
 ### src（Vue 前端）
 
 - 一律使用 `<script setup lang="ts">` + Composition API，路径别名 `@/` 指向 `src/`。
-- `src/stores/`（Pinia setup store）：`composite`、`capture`、`roster`、`ui`、`update`。
+- `src/stores/`（Pinia setup store）：`composite`、`capture`、`scripts`、`downloads`、`roster`、`ui`、`update`。`scripts` 管理脚本库 CRUD；`downloads` 管理脚本选择、payload 预览、目标检查、下载进度与来源文件夹。
 - `src/features/`：每个功能由视图（`main`）、右侧面板（`panel`）、可选顶栏操作（`actions`）及 composable 组成。
 - `src/features/roster/`：角色拼图视图、树状角色图片来源选择器（`RolePhotoPicker.vue`、`useRosterSource.ts`）、拼接结果预览舞台、布局设置面板；结果通过 `useCompositeStore` 复用背景/水印/输出设置分区与预览导出 composable。来源覆盖路径保存在 `localStorage` 的 `xiaotools.rosterSourceDir`，未设置时由 Rust 解析到默认目录。
+- `src/features/scripts/`：独立的“脚本管理”页、上传/编辑脚本信息弹窗和接口说明面板，只负责脚本库上传、编辑信息、替换、删除及打开脚本目录。
+- `src/features/downloads/`：独立的“图片下载”页、右侧来源文件夹面板、`SourceFolderDialog.vue`（手动建目录与选择目标）、标准结果预览、下载确认和进度弹窗。下载页只能选择脚本、执行、预览标准返回数据和下载，不包含链接管理或脚本管理；标准数据只决定组/图片名，不决定目录，多组映射、覆盖确认和来源目录路径校验都由后端完成。
 - 前端调用后端统一通过 composable / store 封装（如 `useComposite.ts`、`useCapture.ts`），组件内不散落裸 `invoke`。
 - 预览图通过 Tauri asset 协议 URL 加载（`convertFileSrc`），禁止 base64 / 像素数组过 IPC。
 
@@ -106,6 +111,8 @@ Windows 上若找不到 Rust 工具链，先把 `%USERPROFILE%\.cargo\bin` 加�
 - `roster-tmp/`：透明底角色拼图缓存（PNG，布局调整时重新生成）
 - `roster-source/`：默认角色图片来源目录；角色管理中的选择器递归读取该目录（或设置页指定的来源目录）下的图片
 - `roster-source-thumbs/`：角色图片来源选择器的 192×192 JPEG 缩略图缓存
+- `scripts.json`：脚本库元数据（名称、入口链接、允许域名、脚本文件名）；不在界面管理旧 `downloads.json` / links
+- `download-scripts/`：用户上传的 QuickJS 下载脚本；标准执行结果仅保存在进程内
 - `composite-tmp/`：未指定路径的最终导出图片与预览代理图
 
 注意：产品可见名称为 **xiaoImageTools**；`identifier`（`com.xiaotools.app`）、Rust crate 名（`xiaotools-core`、`xiaotools_lib`）与 `localStorage` 键名是内部标识，保留不变以兼容已有数据与更新链路。

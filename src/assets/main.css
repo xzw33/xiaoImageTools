@@ -800,6 +800,14 @@ kbd {
   color: var(--text-muted);
 }
 
+.output-file-name input {
+  font-variant-numeric: normal;
+}
+
+.output-name-error {
+  color: var(--danger);
+}
+
 .switch-row {
   flex-direction: row;
   align-items: center;

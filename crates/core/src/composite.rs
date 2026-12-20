@@ -44,6 +44,9 @@ where
     check_cancel(token)?;
 
     // 1. 校验
+    if let Some(stem) = &config.output.file_stem {
+        validate_output_file_stem(stem)?;
+    }
     if config.inputs.is_empty() {
         return Err(CompositeError::layout_invalid("inputs must not be empty"));
     }
@@ -138,18 +141,7 @@ where
 
     // 6. 编码
     check_cancel(token)?;
-    let output_path: PathBuf = if config.preview_only {
-        default_output_dir().join(format!("{}-preview.webp", Uuid::new_v4()))
-    } else {
-        match &config.output.path {
-            Some(p) => p.clone(),
-            None => default_output_dir().join(format!(
-                "{}.{}",
-                Uuid::new_v4(),
-                extension_for(config.output.format)
-            )),
-        }
-    };
+    let output_path = resolve_output_path(config, &default_output_dir());
     let (out_w, out_h) = if config.preview_only {
         encode_preview(&canvas, &output_path)?
     } else {
@@ -194,6 +186,42 @@ fn validate_input_path(path: &Path) -> Result<(), CompositeError> {
         )));
     }
     Ok(())
+}
+
+fn validate_output_file_stem(stem: &str) -> Result<(), CompositeError> {
+    if let Err(error) = crate::downloads::validate_path_segment(stem) {
+        return Err(CompositeError::invalid_input(match error {
+            CompositeError::InvalidInput { message } => {
+                format!("输出文件名不合法：{message}")
+            }
+            other => other.to_string(),
+        }));
+    }
+    let lower = stem.to_ascii_lowercase();
+    if [".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+    {
+        return Err(CompositeError::invalid_input(
+            "输出文件名不需要包含扩展名，扩展名会根据图片格式自动添加",
+        ));
+    }
+    Ok(())
+}
+
+fn resolve_output_path(config: &CompositeConfig, default_dir: &Path) -> PathBuf {
+    if config.preview_only {
+        return default_dir.join(format!("{}-preview.webp", Uuid::new_v4()));
+    }
+    if let Some(path) = &config.output.path {
+        return path.clone();
+    }
+    let stem = config
+        .output
+        .file_stem
+        .clone()
+        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    default_dir.join(format!("{stem}.{}", extension_for(config.output.format)))
 }
 
 fn check_cancel(token: &CancellationToken) -> Result<(), CompositeError> {
@@ -316,7 +344,12 @@ mod tests {
             },
             background: Background::Color { rgba: [255, 255, 255, 255] },
             watermark: None,
-            output: OutputConfig { format: OutputFormat::Png, quality: None, path: Some(out) },
+            output: OutputConfig {
+                format: OutputFormat::Png,
+                quality: None,
+                path: Some(out),
+                file_stem: None,
+            },
             preview_only: false,
         }
     }
@@ -439,6 +472,50 @@ mod tests {
         assert_eq!(dir.parent(), Some(crate::app_data_root().as_path()));
         // 与 Tauri 的 $APPDATA 作用域对齐：%APPDATA%/com.xiaotools.app/**
         assert!(crate::app_data_root().ends_with("com.xiaotools.app"));
+    }
+
+    #[test]
+    fn custom_output_file_stem_controls_auto_file_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = base_config(vec![], dir.path().join("ignored"));
+        config.output.path = None;
+        config.output.file_stem = Some("角色总览".to_string());
+        config.output.format = OutputFormat::Png;
+        assert_eq!(
+            resolve_output_path(&config, dir.path()),
+            dir.path().join("角色总览.png")
+        );
+        config.output.format = OutputFormat::Jpeg;
+        assert_eq!(
+            resolve_output_path(&config, dir.path()),
+            dir.path().join("角色总览.jpg")
+        );
+        let explicit = dir.path().join("picked.webp");
+        config.output.path = Some(explicit.clone());
+        assert_eq!(resolve_output_path(&config, dir.path()), explicit);
+
+        config.output.path = None;
+        config.preview_only = true;
+        let preview = resolve_output_path(&config, dir.path());
+        assert_ne!(preview.file_name().unwrap(), "角色总览.jpg");
+        assert!(preview
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .ends_with("-preview.webp"));
+    }
+
+    #[test]
+    fn rejects_invalid_custom_output_file_stems() {
+        for invalid in ["", "a/b", "CON", "角色.png", "名称 ", "名称."] {
+            assert!(
+                validate_output_file_stem(invalid).is_err(),
+                "expected invalid output stem: {invalid:?}"
+            );
+        }
+        for valid in ["角色总览", "v1.2", "collage 2026"] {
+            validate_output_file_stem(valid).unwrap();
+        }
     }
 
     #[test]

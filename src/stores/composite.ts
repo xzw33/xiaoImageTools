@@ -33,6 +33,7 @@ export const useCompositeStore = defineStore('composite', () => {
   const previewElapsedMs = ref<number | null>(null)
   const watermarkMeta = ref<Size | null>(null)
   const history = ref<HistoryEntry[]>([])
+  const outputFileStemCustom = ref(false)
 
   const activeJobId = computed(() => exportJobId.value)
 
@@ -115,6 +116,7 @@ export const useCompositeStore = defineStore('composite', () => {
     previewElapsedMs,
     watermarkMeta,
     history,
+    outputFileStemCustom,
     applyProgress,
     setWatermark,
     removeWatermark,

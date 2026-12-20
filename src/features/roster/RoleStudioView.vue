@@ -1,15 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import AppIcon from '@/components/AppIcon.vue'
 import CollageStage from './CollageStage.vue'
 import RolePhotoPicker from './RolePhotoPicker.vue'
+import { defaultOutputFileStem } from '@/lib/validators'
+import { useCompositeStore } from '@/stores/composite'
 import { useRosterStore } from '@/stores/roster'
 
 const store = useRosterStore()
+const composite = useCompositeStore()
 onMounted(() => {
   void store.load()
 })
+
+watch(
+  () => [store.inputText, composite.outputFileStemCustom] as const,
+  ([inputText, custom]) => {
+    if (custom) return
+    composite.config.output.fileStem = defaultOutputFileStem(inputText)
+  },
+  { immediate: true },
+)
 
 const resultReady = computed(() => store.result !== null)
 const pickerRoleId = ref<string | null>(null)

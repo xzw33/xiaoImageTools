@@ -3,8 +3,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tokio_util::sync::CancellationToken;
-use xiaotools_core::contract::CaptureOverlayContext;
+use xiaotools_core::contract::{
+    CaptureOverlayContext, ImageDownloadPayload, PreparedDownloadPayload,
+};
 use xiaotools_core::error::CompositeError;
+use xiaotools_core::scripts::PreparedScriptPayload;
 
 /// 活跃任务注册表：jobId -> CancellationToken。
 #[derive(Default)]
@@ -95,6 +98,123 @@ impl CloseBehaviorState {
     }
 }
 
+/// 当前有效的标准图片下载数据与唯一活动任务。
+#[derive(Clone)]
+pub struct StoredDownloadPayload {
+    pub script_id: String,
+    pub payload: ImageDownloadPayload,
+    pub allowed_hosts: Vec<String>,
+}
+
+struct ActiveDownload {
+    job_id: String,
+    token: CancellationToken,
+}
+
+#[derive(Default)]
+pub struct DownloadState {
+    payloads: Mutex<HashMap<String, StoredDownloadPayload>>,
+    active: Mutex<Option<ActiveDownload>>,
+}
+
+impl DownloadState {
+    fn payloads_lock(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, HashMap<String, StoredDownloadPayload>>, CompositeError> {
+        self.payloads
+            .lock()
+            .map_err(|e| CompositeError::io(format!("download payload lock: {e}")))
+    }
+
+    fn active_lock(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Option<ActiveDownload>>, CompositeError> {
+        self.active
+            .lock()
+            .map_err(|e| CompositeError::io(format!("download active lock: {e}")))
+    }
+
+    pub fn begin(&self, job_id: &str) -> Result<CancellationToken, CompositeError> {
+        let mut active = self.active_lock()?;
+        if let Some(current) = active.as_ref() {
+            return Err(CompositeError::invalid_input(format!(
+                "已有下载任务在运行：{}",
+                current.job_id
+            )));
+        }
+        let token = CancellationToken::new();
+        *active = Some(ActiveDownload {
+            job_id: job_id.to_string(),
+            token: token.clone(),
+        });
+        Ok(token)
+    }
+
+    pub fn finish(&self, job_id: &str) {
+        if let Ok(mut active) = self.active.lock() {
+            if active
+                .as_ref()
+                .is_some_and(|current| current.job_id == job_id)
+            {
+                *active = None;
+            }
+        }
+    }
+
+    pub fn cancel(&self, job_id: &str) -> Result<(), CompositeError> {
+        let active = self.active_lock()?;
+        if let Some(current) = active.as_ref() {
+            if current.job_id == job_id {
+                current.token.cancel();
+            }
+        }
+        Ok(())
+    }
+
+    pub fn ensure_idle(&self) -> Result<(), CompositeError> {
+        if self.active_lock()?.is_some() {
+            return Err(CompositeError::invalid_input(
+                "当前有脚本或下载任务正在运行，请先完成或取消",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn insert_payload(
+        &self,
+        prepared: PreparedScriptPayload,
+    ) -> Result<PreparedDownloadPayload, CompositeError> {
+        let id = prepared.payload_id;
+        let result = PreparedDownloadPayload {
+            id: id.clone(),
+            payload: prepared.payload.clone(),
+        };
+        let mut payloads = self.payloads_lock()?;
+        payloads.retain(|_, stored| stored.script_id != prepared.script_id);
+        payloads.insert(
+            id,
+            StoredDownloadPayload {
+                script_id: prepared.script_id,
+                payload: prepared.payload,
+                allowed_hosts: prepared.allowed_hosts,
+            },
+        );
+        Ok(result)
+    }
+
+    pub fn get_payload(&self, payload_id: &str) -> Result<StoredDownloadPayload, CompositeError> {
+        self.payloads_lock()?
+            .get(payload_id)
+            .cloned()
+            .ok_or_else(|| CompositeError::invalid_input("脚本结果已失效，请重新执行脚本"))
+    }
+
+    pub fn clear_payloads(&self) -> Result<(), CompositeError> {
+        self.payloads_lock()?.clear();
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +253,37 @@ mod tests {
         assert!(first.is_cancelled());
         assert!(!second.is_cancelled());
         assert_eq!(registry.active_count(), 1);
+    }
+
+    #[test]
+    fn download_state_serializes_jobs_and_replaces_payloads_per_script() {
+        let state = DownloadState::default();
+        let token = state.begin("job-1").unwrap();
+        assert!(state.begin("job-2").is_err());
+        state.ensure_idle().unwrap_err();
+        state.cancel("job-1").unwrap();
+        assert!(token.is_cancelled());
+        state.finish("job-1");
+        state.ensure_idle().unwrap();
+
+        let prepared = |payload_id: &str| PreparedScriptPayload {
+            payload_id: payload_id.to_string(),
+            script_id: "script-1".to_string(),
+            payload: ImageDownloadPayload {
+                schema_version: 1,
+                title: None,
+                notes: None,
+                groups: Vec::new(),
+            },
+            allowed_hosts: vec!["example.com".to_string()],
+        };
+        let returned = state.insert_payload(prepared("p1")).unwrap();
+        assert_eq!(returned.id, "p1");
+        assert_eq!(state.get_payload("p1").unwrap().payload.schema_version, 1);
+        state.insert_payload(prepared("p2")).unwrap();
+        assert!(state.get_payload("p1").is_err());
+        assert_eq!(state.get_payload("p2").unwrap().script_id, "script-1");
+        state.clear_payloads().unwrap();
+        assert!(state.get_payload("p2").is_err());
     }
 }

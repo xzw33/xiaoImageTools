@@ -9,6 +9,30 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+const OUTPUT_FILE_EXTENSIONS = /\.(png|jpe?g|webp)$/i
+const WINDOWS_INVALID_FILE_CHARS = /[\u0000-\u001f\u007f<>:"/\\|?*]/
+const WINDOWS_RESERVED_FILE_STEMS = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+
+export function defaultOutputFileStem(inputText: string): string | undefined {
+  const value = inputText.trim()
+  return value.length > 0 ? value : undefined
+}
+
+export function validateOutputFileStem(value: string): string | null {
+  if (value.length === 0) return '输出文件名不能为空'
+  if (value.trim() !== value) return '输出文件名不能以空白开头或结尾'
+  if ([...value].length > 200) return '输出文件名不能超过 200 个字符'
+  if (WINDOWS_INVALID_FILE_CHARS.test(value)) return '输出文件名包含 Windows 不允许的字符'
+  if (value.endsWith('.')) return '输出文件名不能以句点结尾'
+  if (OUTPUT_FILE_EXTENSIONS.test(value)) {
+    return '文件名不需要包含扩展名，扩展名会根据图片格式自动添加'
+  }
+  if (WINDOWS_RESERVED_FILE_STEMS.test(value.split('.')[0])) {
+    return '输出文件名使用了 Windows 保留名称'
+  }
+  return null
+}
+
 export function validateCompositeConfig(config: CompositeConfig): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const { layout, watermark, output, background } = config
@@ -85,6 +109,11 @@ export function validateCompositeConfig(config: CompositeConfig): ValidationIssu
     if (!Number.isInteger(output.quality) || output.quality < 1 || output.quality > 100) {
       issues.push({ field: 'output.quality', message: '输出质量必须在 1–100 之间' })
     }
+  }
+
+  if (output.fileStem !== undefined) {
+    const message = validateOutputFileStem(output.fileStem)
+    if (message) issues.push({ field: 'output.fileStem', message })
   }
 
   return issues

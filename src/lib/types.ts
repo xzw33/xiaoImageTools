@@ -49,6 +49,8 @@ export interface OutputConfig {
   format: OutputFormat
   quality?: number
   path?: string
+  /** 自动输出目录中使用的文件名（不含扩展名）；为空时使用随机文件名 */
+  fileStem?: string
 }
 
 export interface CompositeConfig {
@@ -84,6 +86,9 @@ export type CompositeErrorKind =
   | 'invalidInput'
   | 'io'
   | 'cancelled'
+  | 'network'
+  | 'scriptFailed'
+  | 'hostNotAllowed'
   | 'unknown'
 
 export interface CompositeError {
@@ -226,3 +231,80 @@ export interface RosterSourceListing {
   images: RosterSourceImage[]
   skipped: number
 }
+
+// ─────────────── 脚本管理与图片下载 ───────────────
+
+export interface ScriptInfo {
+  id: string
+  name: string
+  fileName: string
+  sourceUrl: string
+  allowedHosts: string[]
+}
+
+export interface ScriptLibrary {
+  scripts: ScriptInfo[]
+}
+
+export interface ImageDownloadImage {
+  url: string
+  fileName: string
+  headers: Record<string, string> | null
+}
+
+export interface ImageDownloadGroup {
+  name: string
+  images: ImageDownloadImage[]
+}
+
+export interface ImageDownloadPayload {
+  schemaVersion: number
+  title: string | null
+  notes: string | null
+  groups: ImageDownloadGroup[]
+}
+
+export interface PreparedDownloadPayload {
+  id: string
+  payload: ImageDownloadPayload
+}
+
+export interface DownloadTargetCheck {
+  missingFolders: string[]
+  conflicts: string[]
+}
+
+export interface DownloadSummary {
+  succeeded: number
+  skipped: number
+  failed: number
+  elapsedMs: number
+  cancelled: boolean
+}
+
+export interface SourceFolderEntry {
+  name: string
+  segments: string[]
+}
+
+export type DownloadOperation = 'parse' | 'download'
+export type DownloadFileOutcome = 'succeeded' | 'skipped' | 'failed'
+
+export type DownloadEvent =
+  | { type: 'started'; operation: DownloadOperation; totalFiles: number }
+  | { type: 'progress'; message: string }
+  | {
+      type: 'file'
+      groupName: string
+      fileName: string
+      outcome: DownloadFileOutcome
+      message: string | null
+    }
+  | {
+      type: 'done'
+      succeeded: number
+      skipped: number
+      failed: number
+      elapsedMs: number
+      cancelled: boolean
+    }

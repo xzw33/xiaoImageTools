@@ -5,6 +5,7 @@ import CaptureOverlay from './features/capture/CaptureOverlay.vue'
 import { useUiStore } from './stores/ui'
 import './assets/main.css'
 import './assets/roster.css'
+import './assets/downloads.css'
 import './assets/updater.css'
 import './assets/capture-overlay.css'
 

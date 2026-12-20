@@ -21,6 +21,12 @@ pub enum CompositeError {
     Io { message: String },
     #[error("cancelled")]
     Cancelled,
+    #[error("network: {message}")]
+    Network { message: String },
+    #[error("script failed: {message}")]
+    ScriptFailed { message: String },
+    #[error("host not allowed: {message}")]
+    HostNotAllowed { message: String },
 }
 
 impl CompositeError {
@@ -44,5 +50,14 @@ impl CompositeError {
     }
     pub fn io(message: impl Into<String>) -> Self {
         Self::Io { message: message.into() }
+    }
+    pub fn network(message: impl Into<String>) -> Self {
+        Self::Network { message: message.into() }
+    }
+    pub fn script_failed(message: impl Into<String>) -> Self {
+        Self::ScriptFailed { message: message.into() }
+    }
+    pub fn host_not_allowed(message: impl Into<String>) -> Self {
+        Self::HostNotAllowed { message: message.into() }
     }
 }

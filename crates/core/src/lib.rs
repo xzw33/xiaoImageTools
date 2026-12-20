@@ -13,9 +13,11 @@ pub fn app_data_root() -> std::path::PathBuf {
 pub mod capture;
 pub mod composite;
 pub mod contract;
+pub mod downloads;
 pub mod encode;
 pub mod error;
 pub mod layout;
 pub mod roster;
 pub mod roster_source;
+pub mod scripts;
 pub mod watermark;
